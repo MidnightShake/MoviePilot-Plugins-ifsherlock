@@ -1,3 +1,4 @@
+import logging
 import os
 import traceback
 from pathlib import Path
@@ -9,11 +10,25 @@ from watchdog.observers import Observer
 from ..core.models import GenerationMode, OverwritePolicy, SourcePolicy, TaskSource, TriggerType
 
 
-def transfer_video_paths(event: Any, media_extensions: List[str]) -> List[str]:
+def _resolve_monitor_path(path: str) -> Optional[Path]:
+    try:
+        return Path(path).expanduser().resolve()
+    except (OSError, RuntimeError, ValueError) as exc:
+        logging.getLogger(__name__).warning("[AutoSubv3] 无法解析监控或入库路径 %s: %s", path, exc)
+        return None
+
+
+def transfer_video_paths(
+    event: Any, media_extensions: List[str], monitor_paths: Optional[List[str]] = None,
+) -> List[str]:
     event_data = getattr(event, "event_data", None)
     transferinfo = event_data.get("transferinfo") if isinstance(event_data, dict) else getattr(event_data, "transferinfo", None)
     paths = transferinfo.get("file_list_new") if isinstance(transferinfo, dict) else getattr(transferinfo, "file_list_new", None)
     if not isinstance(paths, (list, tuple, set)):
+        return []
+    configured = [path.strip() for path in monitor_paths or [] if path.strip()]
+    roots = [root for path in configured if (root := _resolve_monitor_path(path)) is not None]
+    if configured and not roots:
         return []
     allowed = {str(extension).lower() for extension in media_extensions}
     result = []
@@ -24,52 +39,16 @@ def transfer_video_paths(event: Any, media_extensions: List[str]) -> List[str]:
         path = str(path).strip()
         if not path or os.path.splitext(path)[1].lower() not in allowed or not os.path.isfile(path):
             continue
+        if roots:
+            candidate = _resolve_monitor_path(path)
+            if candidate is None or not any(candidate.is_relative_to(root) for root in roots):
+                continue
         path = os.path.normpath(path)
         key = os.path.normcase(path)
         if key not in seen:
             seen.add(key)
             result.append(path)
     return result
-
-
-def _resolve_path(value: Any) -> Optional[Path]:
-    """把配置值或事件路径解析为绝对路径，失败时退化为规范化相对路径。"""
-    text = str(value or "").strip()
-    if not text:
-        return None
-    try:
-        return Path(text).expanduser().resolve()
-    except (OSError, RuntimeError):
-        return Path(os.path.normpath(text))
-
-
-def path_matches_monitor_paths(file_path: Any, monitor_paths: Any) -> bool:
-    """
-    判断文件是否位于监控路径白名单内。
-
-    目录监控与 TransferComplete 事件共用同一份 `path_whitelist`：白名单为空时
-    不限制，否则要求文件等于其中任一路径或位于其子目录下。两侧都先解析符号
-    链接，避免同一目录因挂载或软链接写法不同而漏判；按路径层级比较，避免
-    `/media/links/电视剧2` 误命中 `/media/links/电视剧`。
-    """
-    roots: List[str] = []
-    for item in monitor_paths or []:
-        text = str(item or "").strip()
-        if text:
-            roots.append(text)
-    if not roots:
-        return True
-
-    candidate = _resolve_path(file_path)
-    if candidate is None:
-        return False
-    for root in roots:
-        base = _resolve_path(root)
-        if base is None:
-            continue
-        if candidate == base or candidate.is_relative_to(base):
-            return True
-    return False
 
 
 class FileMonitorHandler(FileSystemEventHandler):

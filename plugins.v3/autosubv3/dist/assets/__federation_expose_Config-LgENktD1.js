@@ -10,12 +10,13 @@ const _hoisted_3$1 = { class: "api-toolbar-actions" };
 const _hoisted_4$1 = { class: "endpoint-list" };
 const _hoisted_5$1 = { class: "endpoint-header" };
 const _hoisted_6$1 = { class: "endpoint-identity" };
-const _hoisted_7$1 = { class: "endpoint-header-actions" };
-const _hoisted_8 = { class: "endpoint-footer" };
-const _hoisted_9 = { class: "endpoint-options" };
-const _hoisted_10 = { class: "endpoint-test-actions" };
+const _hoisted_7$1 = ["title"];
+const _hoisted_8 = { class: "endpoint-header-actions" };
+const _hoisted_9 = { class: "endpoint-footer" };
+const _hoisted_10 = { class: "endpoint-options" };
+const _hoisted_11 = { class: "endpoint-test-actions" };
 
-const {computed: computed$1,reactive: reactive$1,ref: ref$1,watch: watch$1} = await importShared('vue');
+const {computed: computed$1,inject,reactive: reactive$1,ref: ref$1,watch: watch$1} = await importShared('vue');
 
 
 
@@ -43,6 +44,7 @@ const localEndpoints = ref$1([]);
 const loadingModels = reactive$1({});
 const testingModels = reactive$1({});
 const modelOptions = reactive$1({});
+const toast = inject('moviepilot:toast', null);
 const feedback = reactive$1({});
 const apiReady = computed$1(() => typeof props.api?.post === 'function');
 
@@ -122,6 +124,10 @@ function errorMessage(err, fallback) {
 }
 
 function setFeedback(endpointId, type, message) {
+  if (type === 'success' && toast) {
+    toast.success(message);
+    return
+  }
   feedback[endpointId] = { type, message };
 }
 
@@ -239,6 +245,7 @@ return (_ctx, _cache) => {
       ], -1)),
       _createElementVNode$1("div", _hoisted_3$1, [
         _createVNode$1(_component_VSwitch, {
+          "mobile-layout": false,
           "model-value": __props.fallbackEnabled,
           label: "自动 fallback",
           color: "primary",
@@ -281,24 +288,24 @@ return (_ctx, _cache) => {
                 color: endpoint.id === __props.activeEndpoint ? 'warning' : undefined
               }, null, 8, ["icon", "color"]),
               _createElementVNode$1("div", null, [
-                _createElementVNode$1("strong", null, _toDisplayString(endpoint.name || '未命名线路'), 1),
+                _createElementVNode$1("strong", {
+                  title: endpoint.name
+                }, _toDisplayString(endpoint.name || '未命名线路'), 9, _hoisted_7$1),
                 _createElementVNode$1("span", null, _toDisplayString(endpoint.id === __props.activeEndpoint ? '主线路' : `Fallback 顺序 ${index + 1}`), 1)
               ])
             ]),
-            _createElementVNode$1("div", _hoisted_7$1, [
+            _createElementVNode$1("div", _hoisted_8, [
               _createVNode$1(_component_VBtn, {
                 size: "small",
                 variant: "text",
-                "prepend-icon": endpoint.id === __props.activeEndpoint ? 'mdi-star' : 'mdi-star-outline',
+                icon: endpoint.id === __props.activeEndpoint ? 'mdi-star' : 'mdi-star-outline',
+                title: endpoint.id === __props.activeEndpoint ? '当前主线路' : '设为主线路',
+                "aria-label": endpoint.id === __props.activeEndpoint ? '当前主线路' : '设为主线路',
                 color: endpoint.id === __props.activeEndpoint ? 'warning' : undefined,
                 onClick: $event => (setPrimary(endpoint))
-              }, {
-                default: _withCtx$1(() => [
-                  _createTextVNode$1(_toDisplayString(endpoint.id === __props.activeEndpoint ? '当前主线路' : '设为主线路'), 1)
-                ]),
-                _: 2
-              }, 1032, ["prepend-icon", "color", "onClick"]),
+              }, null, 8, ["icon", "title", "aria-label", "color", "onClick"]),
               _createVNode$1(_component_VSwitch, {
+                "mobile-layout": false,
                 "model-value": endpoint.enabled,
                 label: "启用",
                 density: "compact",
@@ -340,6 +347,7 @@ return (_ctx, _cache) => {
               }, {
                 default: _withCtx$1(() => [
                   _createVNode$1(_component_VTextField, {
+                    "mobile-layout": false,
                     modelValue: endpoint.name,
                     "onUpdate:modelValue": [$event => ((endpoint.name) = $event), notifyEndpoints],
                     label: "线路名称",
@@ -355,6 +363,7 @@ return (_ctx, _cache) => {
               }, {
                 default: _withCtx$1(() => [
                   _createVNode$1(_component_VTextField, {
+                    "mobile-layout": false,
                     modelValue: endpoint.api_url,
                     "onUpdate:modelValue": [$event => ((endpoint.api_url) = $event), notifyEndpoints],
                     label: "API URL",
@@ -370,6 +379,7 @@ return (_ctx, _cache) => {
               }, {
                 default: _withCtx$1(() => [
                   _createVNode$1(_component_VTextField, {
+                    "mobile-layout": false,
                     modelValue: endpoint.api_key,
                     "onUpdate:modelValue": [$event => ((endpoint.api_key) = $event), notifyEndpoints],
                     label: "API 密钥",
@@ -387,6 +397,7 @@ return (_ctx, _cache) => {
               }, {
                 default: _withCtx$1(() => [
                   _createVNode$1(_component_VCombobox, {
+                    "mobile-layout": false,
                     "model-value": normalizeModelValue(endpoint.model),
                     items: endpointModels(endpoint),
                     label: "模型",
@@ -400,9 +411,10 @@ return (_ctx, _cache) => {
             ]),
             _: 2
           }, 1024),
-          _createElementVNode$1("div", _hoisted_8, [
-            _createElementVNode$1("div", _hoisted_9, [
+          _createElementVNode$1("div", _hoisted_9, [
+            _createElementVNode$1("div", _hoisted_10, [
               _createVNode$1(_component_VSwitch, {
+                "mobile-layout": false,
                 modelValue: endpoint.use_proxy,
                 "onUpdate:modelValue": [$event => ((endpoint.use_proxy) = $event), notifyEndpoints],
                 label: "使用代理",
@@ -410,6 +422,7 @@ return (_ctx, _cache) => {
                 "hide-details": ""
               }, null, 8, ["modelValue", "onUpdate:modelValue"]),
               _createVNode$1(_component_VSwitch, {
+                "mobile-layout": false,
                 modelValue: endpoint.compatible,
                 "onUpdate:modelValue": [$event => ((endpoint.compatible) = $event), notifyEndpoints],
                 label: "URL 已包含版本路径",
@@ -417,7 +430,7 @@ return (_ctx, _cache) => {
                 "hide-details": ""
               }, null, 8, ["modelValue", "onUpdate:modelValue"])
             ]),
-            _createElementVNode$1("div", _hoisted_10, [
+            _createElementVNode$1("div", _hoisted_11, [
               _createVNode$1(_component_VBtn, {
                 "prepend-icon": "mdi-database-search-outline",
                 variant: "tonal",
@@ -465,9 +478,9 @@ return (_ctx, _cache) => {
 }
 
 };
-const ApiEndpointSettings = /*#__PURE__*/_export_sfc(_sfc_main$1, [['__scopeId',"data-v-57bf74ff"]]);
+const ApiEndpointSettings = /*#__PURE__*/_export_sfc(_sfc_main$1, [['__scopeId',"data-v-0708dedb"]]);
 
-const {createElementVNode:_createElementVNode,resolveComponent:_resolveComponent,createVNode:_createVNode,createTextVNode:_createTextVNode,withCtx:_withCtx,openBlock:_openBlock,createBlock:_createBlock,createCommentVNode:_createCommentVNode,createElementBlock:_createElementBlock} = await importShared('vue');
+const {createElementVNode:_createElementVNode,resolveComponent:_resolveComponent,createVNode:_createVNode,withCtx:_withCtx,createTextVNode:_createTextVNode,openBlock:_openBlock,createBlock:_createBlock,createCommentVNode:_createCommentVNode,createElementBlock:_createElementBlock} = await importShared('vue');
 
 
 const _hoisted_1 = { class: "autosub-config" };
@@ -691,33 +704,28 @@ return (_ctx, _cache) => {
       color: "transparent"
     }, {
       default: _withCtx(() => [
-        _cache[35] || (_cache[35] = _createElementVNode("div", { class: "text-h6 ms-3" }, "AI字幕生成配置", -1)),
+        _cache[33] || (_cache[33] = _createElementVNode("div", { class: "text-subtitle-1 ms-3 text-truncate" }, "AI 字幕生成配置", -1)),
         _createVNode(_component_VSpacer),
         _createVNode(_component_VBtn, {
+          icon: "mdi-format-list-bulleted",
           variant: "text",
-          "prepend-icon": "mdi-format-list-bulleted",
+          "aria-label": "查看任务",
+          title: "查看任务",
           onClick: _cache[0] || (_cache[0] = $event => (emit('switch')))
-        }, {
-          default: _withCtx(() => [...(_cache[33] || (_cache[33] = [
-            _createTextVNode("查看任务", -1)
-          ]))]),
-          _: 1
         }),
         _createVNode(_component_VBtn, {
+          icon: "mdi-content-save",
           color: "primary",
-          variant: "tonal",
-          "prepend-icon": "mdi-content-save",
+          variant: "text",
+          "aria-label": "保存",
+          title: "保存",
           loading: saving.value,
           onClick: save
-        }, {
-          default: _withCtx(() => [...(_cache[34] || (_cache[34] = [
-            _createTextVNode("保存", -1)
-          ]))]),
-          _: 1
-        }, 8, ["loading"]),
+        }, null, 8, ["loading"]),
         _createVNode(_component_VBtn, {
           icon: "mdi-close",
           variant: "text",
+          "aria-label": "关闭",
           onClick: _cache[1] || (_cache[1] = $event => (emit('close')))
         })
       ]),
@@ -736,7 +744,7 @@ return (_ctx, _cache) => {
           value: "basic",
           "prepend-icon": "mdi-tune-variant"
         }, {
-          default: _withCtx(() => [...(_cache[36] || (_cache[36] = [
+          default: _withCtx(() => [...(_cache[34] || (_cache[34] = [
             _createTextVNode("基础设置", -1)
           ]))]),
           _: 1
@@ -745,7 +753,7 @@ return (_ctx, _cache) => {
           value: "api",
           "prepend-icon": "mdi-api"
         }, {
-          default: _withCtx(() => [...(_cache[37] || (_cache[37] = [
+          default: _withCtx(() => [...(_cache[35] || (_cache[35] = [
             _createTextVNode("AI API", -1)
           ]))]),
           _: 1
@@ -773,7 +781,7 @@ return (_ctx, _cache) => {
           _createVNode(_component_VWindowItem, { value: "basic" }, {
             default: _withCtx(() => [
               _createElementVNode("section", _hoisted_3, [
-                _cache[38] || (_cache[38] = _createElementVNode("div", { class: "section-title" }, "基础设置", -1)),
+                _cache[36] || (_cache[36] = _createElementVNode("div", { class: "section-title" }, "基础设置", -1)),
                 _createVNode(_component_VRow, null, {
                   default: _withCtx(() => [
                     _createVNode(_component_VCol, {
@@ -933,7 +941,7 @@ return (_ctx, _cache) => {
                 })
               ]),
               _createElementVNode("section", _hoisted_4, [
-                _cache[39] || (_cache[39] = _createElementVNode("div", { class: "section-title" }, "翻译参数", -1)),
+                _cache[37] || (_cache[37] = _createElementVNode("div", { class: "section-title" }, "翻译参数", -1)),
                 _createVNode(_component_VRow, null, {
                   default: _withCtx(() => [
                     _createVNode(_component_VCol, {
@@ -942,6 +950,7 @@ return (_ctx, _cache) => {
                     }, {
                       default: _withCtx(() => [
                         _createVNode(_component_VTextField, {
+                          "mobile-layout": false,
                           modelValue: config.context_window,
                           "onUpdate:modelValue": _cache[13] || (_cache[13] = $event => ((config.context_window) = $event)),
                           label: "上下文窗口大小",
@@ -956,6 +965,7 @@ return (_ctx, _cache) => {
                     }, {
                       default: _withCtx(() => [
                         _createVNode(_component_VTextField, {
+                          "mobile-layout": false,
                           modelValue: config.max_retries,
                           "onUpdate:modelValue": _cache[14] || (_cache[14] = $event => ((config.max_retries) = $event)),
                           label: "LLM 请求重试次数",
@@ -989,6 +999,7 @@ return (_ctx, _cache) => {
                     }, {
                       default: _withCtx(() => [
                         _createVNode(_component_VTextField, {
+                          "mobile-layout": false,
                           modelValue: config.batch_size,
                           "onUpdate:modelValue": _cache[16] || (_cache[16] = $event => ((config.batch_size) = $event)),
                           label: "每批翻译行数",
@@ -1003,6 +1014,7 @@ return (_ctx, _cache) => {
                     }, {
                       default: _withCtx(() => [
                         _createVNode(_component_VTextField, {
+                          "mobile-layout": false,
                           modelValue: config.parallel_workers,
                           "onUpdate:modelValue": _cache[17] || (_cache[17] = $event => ((config.parallel_workers) = $event)),
                           label: "并发线程数",
@@ -1016,7 +1028,7 @@ return (_ctx, _cache) => {
                 })
               ]),
               _createElementVNode("section", _hoisted_5, [
-                _cache[40] || (_cache[40] = _createElementVNode("div", { class: "section-title" }, "Whisper 与输出", -1)),
+                _cache[38] || (_cache[38] = _createElementVNode("div", { class: "section-title" }, "Whisper 与输出", -1)),
                 _createVNode(_component_VRow, null, {
                   default: _withCtx(() => [
                     _createVNode(_component_VCol, {
@@ -1025,6 +1037,7 @@ return (_ctx, _cache) => {
                     }, {
                       default: _withCtx(() => [
                         _createVNode(_component_VSelect, {
+                          "mobile-layout": false,
                           modelValue: config.faster_whisper_model,
                           "onUpdate:modelValue": _cache[18] || (_cache[18] = $event => ((config.faster_whisper_model) = $event)),
                           items: whisperModels,
@@ -1041,6 +1054,7 @@ return (_ctx, _cache) => {
                     }, {
                       default: _withCtx(() => [
                         _createVNode(_component_VSelect, {
+                          "mobile-layout": false,
                           modelValue: config.subtitle_output_mode,
                           "onUpdate:modelValue": _cache[19] || (_cache[19] = $event => ((config.subtitle_output_mode) = $event)),
                           items: outputModes,
@@ -1060,6 +1074,7 @@ return (_ctx, _cache) => {
                     }, {
                       default: _withCtx(() => [
                         _createVNode(_component_VTextField, {
+                          "mobile-layout": false,
                           modelValue: config.max_segment_duration,
                           "onUpdate:modelValue": _cache[20] || (_cache[20] = $event => ((config.max_segment_duration) = $event)),
                           label: "每段字幕最大时长（秒）",
@@ -1074,6 +1089,7 @@ return (_ctx, _cache) => {
                     }, {
                       default: _withCtx(() => [
                         _createVNode(_component_VTextField, {
+                          "mobile-layout": false,
                           modelValue: config.max_segment_chars,
                           "onUpdate:modelValue": _cache[21] || (_cache[21] = $event => ((config.max_segment_chars) = $event)),
                           label: "每段字幕最大字符数",
@@ -1088,6 +1104,7 @@ return (_ctx, _cache) => {
                     }, {
                       default: _withCtx(() => [
                         _createVNode(_component_VTextField, {
+                          "mobile-layout": false,
                           modelValue: config.file_size,
                           "onUpdate:modelValue": _cache[22] || (_cache[22] = $event => ((config.file_size) = $event)),
                           label: "文件最小大小（MB）",
@@ -1107,6 +1124,7 @@ return (_ctx, _cache) => {
                     }, {
                       default: _withCtx(() => [
                         _createVNode(_component_VSelect, {
+                          "mobile-layout": false,
                           modelValue: config.translate_preference,
                           "onUpdate:modelValue": _cache[23] || (_cache[23] = $event => ((config.translate_preference) = $event)),
                           items: preferences,
@@ -1148,18 +1166,19 @@ return (_ctx, _cache) => {
                 })
               ]),
               _createElementVNode("section", _hoisted_6, [
-                _cache[41] || (_cache[41] = _createElementVNode("div", { class: "section-title" }, "路径", -1)),
+                _cache[39] || (_cache[39] = _createElementVNode("div", { class: "section-title" }, "路径", -1)),
                 _createVNode(_component_VRow, null, {
                   default: _withCtx(() => [
                     _createVNode(_component_VCol, { cols: "12" }, {
                       default: _withCtx(() => [
                         _createVNode(_component_VTextarea, {
+                          "mobile-layout": false,
                           modelValue: config.path_whitelist,
                           "onUpdate:modelValue": _cache[26] || (_cache[26] = $event => ((config.path_whitelist) = $event)),
                           label: "监控路径（每行一个）",
                           rows: 3,
                           placeholder: "/mnt/media/movies\n/downloads",
-                          hint: "目录变化和入库事件都只处理这些路径；留空表示不限制",
+                          hint: "目录监控和独立入库事件只处理所选目录。留空时不启动目录监控，独立入库事件不限目录",
                           "persistent-hint": ""
                         }, null, 8, ["modelValue"])
                       ]),
@@ -1168,6 +1187,7 @@ return (_ctx, _cache) => {
                     _createVNode(_component_VCol, { cols: "12" }, {
                       default: _withCtx(() => [
                         _createVNode(_component_VTextarea, {
+                          "mobile-layout": false,
                           modelValue: config.path_list,
                           "onUpdate:modelValue": _cache[27] || (_cache[27] = $event => ((config.path_list) = $event)),
                           label: "媒体路径（手动执行时使用）",
@@ -1208,7 +1228,7 @@ return (_ctx, _cache) => {
           "prepend-icon": "mdi-format-list-bulleted",
           onClick: _cache[31] || (_cache[31] = $event => (emit('switch')))
         }, {
-          default: _withCtx(() => [...(_cache[42] || (_cache[42] = [
+          default: _withCtx(() => [...(_cache[40] || (_cache[40] = [
             _createTextVNode("查看任务", -1)
           ]))]),
           _: 1
@@ -1218,7 +1238,7 @@ return (_ctx, _cache) => {
           variant: "text",
           onClick: _cache[32] || (_cache[32] = $event => (emit('close')))
         }, {
-          default: _withCtx(() => [...(_cache[43] || (_cache[43] = [
+          default: _withCtx(() => [...(_cache[41] || (_cache[41] = [
             _createTextVNode("关闭", -1)
           ]))]),
           _: 1
@@ -1229,7 +1249,7 @@ return (_ctx, _cache) => {
           loading: saving.value,
           onClick: save
         }, {
-          default: _withCtx(() => [...(_cache[44] || (_cache[44] = [
+          default: _withCtx(() => [...(_cache[42] || (_cache[42] = [
             _createTextVNode("保存", -1)
           ]))]),
           _: 1
@@ -1241,6 +1261,6 @@ return (_ctx, _cache) => {
 }
 
 };
-const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-aab1c310"]]);
+const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-dcc796a9"]]);
 
 export { Config as default };

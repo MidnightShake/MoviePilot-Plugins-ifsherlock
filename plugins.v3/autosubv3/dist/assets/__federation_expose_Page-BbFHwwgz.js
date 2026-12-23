@@ -1,7 +1,7 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 
-const {computed: computed$2,ref} = await importShared('vue');
+const {computed: computed$3,ref} = await importShared('vue');
 
 
 function resolveValue(source) {
@@ -51,7 +51,7 @@ function useAutoSubTasks({ api, pluginBase, confirmDelete = window.confirm } = {
     { title: '音轨 ASR', value: 'asr' },
   ];
 
-  const sortedTasks = computed$2(() => {
+  const sortedTasks = computed$3(() => {
     const items = [...tasks.value];
     items.sort((a, b) => {
       const left = new Date(a.add_time || 0).getTime();
@@ -61,24 +61,24 @@ function useAutoSubTasks({ api, pluginBase, confirmDelete = window.confirm } = {
     return items
   });
 
-  const visibleTasks = computed$2(() => {
+  const visibleTasks = computed$3(() => {
     if (statusFilter.value === 'all') return sortedTasks.value
     return sortedTasks.value.filter(task => task.status === statusFilter.value)
   });
 
-  const visibleTaskIds = computed$2(() => new Set(visibleTasks.value.map(task => task.task_id)));
-  const allVisibleSelected = computed$2(() => (
+  const visibleTaskIds = computed$3(() => new Set(visibleTasks.value.map(task => task.task_id)));
+  const allVisibleSelected = computed$3(() => (
     Boolean(visibleTasks.value.length)
     && visibleTasks.value.every(task => selectedTaskIds.value.includes(task.task_id))
   ));
-  const selectedTasks = computed$2(() => {
+  const selectedTasks = computed$3(() => {
     const picked = new Set(selectedTaskIds.value);
     return visibleTasks.value.filter(task => picked.has(task.task_id))
   });
-  const cancellableSelected = computed$2(() => selectedTasks.value.filter(canCancelTask));
-  const restartableSelected = computed$2(() => selectedTasks.value.filter(canRestartTask));
-  const deletableSelected = computed$2(() => selectedTasks.value.filter(canDeleteTask));
-  const statusChips = computed$2(() => [
+  const cancellableSelected = computed$3(() => selectedTasks.value.filter(canCancelTask));
+  const restartableSelected = computed$3(() => selectedTasks.value.filter(canRestartTask));
+  const deletableSelected = computed$3(() => selectedTasks.value.filter(canDeleteTask));
+  const statusChips = computed$3(() => [
     { value: 'all', label: '总数', count: tasks.value.length },
     { value: 'pending', label: '等待', count: status.value.counts?.pending || 0, color: 'info' },
     { value: 'in_progress', label: '处理中', count: status.value.counts?.in_progress || 0, color: 'warning' },
@@ -251,10 +251,10 @@ function useAutoSubTasks({ api, pluginBase, confirmDelete = window.confirm } = {
   }
 }
 
-const {createTextVNode:_createTextVNode$3,resolveComponent:_resolveComponent$4,withCtx:_withCtx$3,createVNode:_createVNode$3,openBlock:_openBlock$4,createBlock:_createBlock$4} = await importShared('vue');
+const {createTextVNode:_createTextVNode$3,resolveComponent:_resolveComponent$4,withCtx:_withCtx$3,createVNode:_createVNode$3,openBlock:_openBlock$4,createBlock:_createBlock$3} = await importShared('vue');
 
 
-const {computed: computed$1} = await importShared('vue');
+const {computed: computed$2} = await importShared('vue');
 
 
 
@@ -293,12 +293,12 @@ const props = __props;
 
 const emit = __emit;
 
-const dialog = computed$1({
+const dialog = computed$2({
   get: () => props.modelValue,
   set: value => emit('update:modelValue', value),
 });
 
-const sourcePolicy = computed$1({
+const sourcePolicy = computed$2({
   get: () => props.restartSourcePolicy,
   set: value => emit('update:restartSourcePolicy', value),
 });
@@ -308,27 +308,29 @@ return (_ctx, _cache) => {
   const _component_VAlert = _resolveComponent$4("VAlert");
   const _component_VSelect = _resolveComponent$4("VSelect");
   const _component_VCardText = _resolveComponent$4("VCardText");
-  const _component_VSpacer = _resolveComponent$4("VSpacer");
   const _component_VBtn = _resolveComponent$4("VBtn");
   const _component_VCardActions = _resolveComponent$4("VCardActions");
   const _component_VCard = _resolveComponent$4("VCard");
   const _component_VDialog = _resolveComponent$4("VDialog");
 
-  return (_openBlock$4(), _createBlock$4(_component_VDialog, {
+  return (_openBlock$4(), _createBlock$3(_component_VDialog, {
     modelValue: dialog.value,
     "onUpdate:modelValue": _cache[3] || (_cache[3] = $event => ((dialog).value = $event)),
     "max-width": "520"
   }, {
     default: _withCtx$3(() => [
-      _createVNode$3(_component_VCard, { rounded: "lg" }, {
+      _createVNode$3(_component_VCard, {
+        rounded: "lg",
+        class: "restart-card"
+      }, {
         default: _withCtx$3(() => [
-          _createVNode$3(_component_VCardTitle, null, {
+          _createVNode$3(_component_VCardTitle, { class: "restart-title" }, {
             default: _withCtx$3(() => [...(_cache[4] || (_cache[4] = [
               _createTextVNode$3("重新生成 AI 字幕", -1)
             ]))]),
             _: 1
           }),
-          _createVNode$3(_component_VCardText, null, {
+          _createVNode$3(_component_VCardText, { class: "restart-body" }, {
             default: _withCtx$3(() => [
               _createVNode$3(_component_VAlert, {
                 class: "mb-4",
@@ -338,8 +340,10 @@ return (_ctx, _cache) => {
                 text: `将重新提交 ${__props.restartTargets.length} 个任务；默认沿用原任务来源，并使用当前最新模型配置。`
               }, null, 8, ["text"]),
               _createVNode$3(_component_VSelect, {
+                "mobile-layout": false,
                 modelValue: sourcePolicy.value,
                 "onUpdate:modelValue": _cache[0] || (_cache[0] = $event => ((sourcePolicy).value = $event)),
+                class: "restart-source",
                 items: __props.restartSourceOptions,
                 label: "字幕来源",
                 hint: "改选来源会写入来源变体后缀，如 .aiasr.srt 或 .aiembedded.srt",
@@ -348,9 +352,8 @@ return (_ctx, _cache) => {
             ]),
             _: 1
           }),
-          _createVNode$3(_component_VCardActions, null, {
+          _createVNode$3(_component_VCardActions, { class: "restart-actions" }, {
             default: _withCtx$3(() => [
-              _createVNode$3(_component_VSpacer),
               _createVNode$3(_component_VBtn, {
                 variant: "text",
                 onClick: _cache[1] || (_cache[1] = $event => (dialog.value = false))
@@ -385,8 +388,9 @@ return (_ctx, _cache) => {
 }
 
 };
+const RestartDialog = /*#__PURE__*/_export_sfc(_sfc_main$4, [['__scopeId',"data-v-040e9bf0"]]);
 
-const {renderList:_renderList$1,Fragment:_Fragment$1,openBlock:_openBlock$3,createElementBlock:_createElementBlock$2,toDisplayString:_toDisplayString$2,createTextVNode:_createTextVNode$2,resolveComponent:_resolveComponent$3,withCtx:_withCtx$2,createBlock:_createBlock$3} = await importShared('vue');
+const {renderList:_renderList$1,Fragment:_Fragment$1,openBlock:_openBlock$3,createElementBlock:_createElementBlock$3,toDisplayString:_toDisplayString$2,createTextVNode:_createTextVNode$2,resolveComponent:_resolveComponent$3,withCtx:_withCtx$2,createBlock:_createBlock$2} = await importShared('vue');
 
 
 const _hoisted_1$3 = { class: "summary-strip" };
@@ -414,9 +418,9 @@ const emit = __emit;
 return (_ctx, _cache) => {
   const _component_VChip = _resolveComponent$3("VChip");
 
-  return (_openBlock$3(), _createElementBlock$2("div", _hoisted_1$3, [
-    (_openBlock$3(true), _createElementBlock$2(_Fragment$1, null, _renderList$1(__props.statusChips, (chip) => {
-      return (_openBlock$3(), _createBlock$3(_component_VChip, {
+  return (_openBlock$3(), _createElementBlock$3("div", _hoisted_1$3, [
+    (_openBlock$3(true), _createElementBlock$3(_Fragment$1, null, _renderList$1(__props.statusChips, (chip) => {
+      return (_openBlock$3(), _createBlock$2(_component_VChip, {
         key: chip.value,
         size: "small",
         class: "filter-chip",
@@ -437,37 +441,47 @@ return (_ctx, _cache) => {
 };
 const TaskStatusFilter = /*#__PURE__*/_export_sfc(_sfc_main$3, [['__scopeId',"data-v-95d5eebc"]]);
 
-const {openBlock:_openBlock$2,createElementBlock:_createElementBlock$1,createCommentVNode:_createCommentVNode$1,renderList:_renderList,Fragment:_Fragment,resolveComponent:_resolveComponent$2,createVNode:_createVNode$2,toDisplayString:_toDisplayString$1,createElementVNode:_createElementVNode$2,createTextVNode:_createTextVNode$1,withCtx:_withCtx$1,mergeProps:_mergeProps,createBlock:_createBlock$2,normalizeClass:_normalizeClass} = await importShared('vue');
+const {openBlock:_openBlock$2,createElementBlock:_createElementBlock$2,createCommentVNode:_createCommentVNode$1,renderList:_renderList,Fragment:_Fragment,resolveComponent:_resolveComponent$2,createVNode:_createVNode$2,toDisplayString:_toDisplayString$1,normalizeClass:_normalizeClass,createElementVNode:_createElementVNode$2,createTextVNode:_createTextVNode$1,withCtx:_withCtx$1,mergeProps:_mergeProps,createBlock:_createBlock$1} = await importShared('vue');
 
 
 const _hoisted_1$2 = {
   key: 0,
   class: "empty-state"
 };
-const _hoisted_2$1 = {
+const _hoisted_2$2 = {
   key: 1,
   class: "empty-state"
 };
-const _hoisted_3 = {
+const _hoisted_3$1 = {
   key: 2,
   class: "empty-state"
 };
-const _hoisted_4 = {
+const _hoisted_4$1 = {
   key: 3,
   class: "task-list"
 };
-const _hoisted_5 = { class: "task-main" };
-const _hoisted_6 = { class: "task-title" };
-const _hoisted_7 = { class: "task-path" };
-const _hoisted_8 = { key: 0 };
-const _hoisted_9 = { class: "task-meta" };
-const _hoisted_10 = { key: 0 };
-const _hoisted_11 = { key: 1 };
-const _hoisted_12 = {
+const _hoisted_5$1 = { class: "task-main" };
+const _hoisted_6$1 = ["aria-expanded", "onClick"];
+const _hoisted_7$1 = { class: "task-title" };
+const _hoisted_8 = ["title"];
+const _hoisted_9 = {
+  key: 0,
+  class: "task-path"
+};
+const _hoisted_10 = { class: "task-meta" };
+const _hoisted_11 = { key: 0 };
+const _hoisted_12 = { key: 1 };
+const _hoisted_13 = { class: "task-time" };
+const _hoisted_14 = { class: "task-time" };
+const _hoisted_15 = { class: "task-error-text" };
+const _hoisted_16 = {
   key: 1,
   class: "task-message"
 };
-const _hoisted_13 = { class: "task-actions" };
+const _hoisted_17 = { class: "task-actions" };
+
+const {reactive} = await importShared('vue');
+
 
 
 const _sfc_main$2 = {
@@ -525,100 +539,135 @@ function statusColor(task) {
   }[task?.status] || 'default'
 }
 
-function pathParts(path) {
-  const text = String(path || '');
-  const match = text.match(/^(.*?[\\/])((?:Season|S\d{1,2})[^\\/]*(?:[\\/].*)?)$/i);
-  if (match) return [match[1], match[2]]
-  if (text.length > 72) return [text.slice(0, 72), text.slice(72)]
-  return [text]
+const expanded = reactive(new Set());
+
+function toggleDetails(id) {
+  if (expanded.has(id)) expanded.delete(id);
+  else expanded.add(id);
+}
+
+// 分段只影响省略位置，展开时按原顺序显示完整文件名。
+function nameParts(name) {
+  const text = String(name || '未知视频');
+  const suffix = text.match(/\.[a-z0-9]{1,8}$/i)?.[0] || '';
+  const stem = text.slice(0, text.length - suffix.length);
+  const episode = stem.match(/S\d{1,3}E\d{1,4}|第\s*\d+\s*[集话話]|\bEP?\d{1,4}(?!\d)/i);
+  if (!episode) return { prefix: stem, suffix }
+  return {
+    prefix: stem.slice(0, episode.index),
+    episode: episode[0],
+    extra: stem.slice(episode.index + episode[0].length),
+    suffix,
+  }
 }
 
 function sourceText(task) {
-  const source = task?.resolved_source_label || task?.source_policy_label || task?.source_label || task?.source || '';
-  const asset = task?.source_asset_name || task?.source_subtitle_name || '';
-  return asset ? `${source} · ${asset}` : source
+  const source = task.resolved_source_label || task.source_policy_label;
+  const asset = task.source_asset_name || task.source_subtitle_name;
+  return [source, asset].filter(Boolean).join(' · ')
 }
 
 return (_ctx, _cache) => {
   const _component_VCheckbox = _resolveComponent$2("VCheckbox");
   const _component_VChip = _resolveComponent$2("VChip");
+  const _component_VIcon = _resolveComponent$2("VIcon");
   const _component_VTooltip = _resolveComponent$2("VTooltip");
   const _component_VBtn = _resolveComponent$2("VBtn");
 
   return (__props.loading && !__props.tasks.length)
-    ? (_openBlock$2(), _createElementBlock$1("div", _hoisted_1$2, "正在读取任务..."))
+    ? (_openBlock$2(), _createElementBlock$2("div", _hoisted_1$2, "正在读取任务..."))
     : (!__props.tasks.length)
-      ? (_openBlock$2(), _createElementBlock$1("div", _hoisted_2$1, "暂无 AI 字幕任务"))
+      ? (_openBlock$2(), _createElementBlock$2("div", _hoisted_2$2, "暂无 AI 字幕任务"))
       : (!__props.visibleTasks.length)
-        ? (_openBlock$2(), _createElementBlock$1("div", _hoisted_3, "当前筛选暂无任务"))
-        : (_openBlock$2(), _createElementBlock$1("div", _hoisted_4, [
-            (_openBlock$2(true), _createElementBlock$1(_Fragment, null, _renderList(__props.visibleTasks, (task) => {
-              return (_openBlock$2(), _createElementBlock$1("div", {
+        ? (_openBlock$2(), _createElementBlock$2("div", _hoisted_3$1, "当前筛选暂无任务"))
+        : (_openBlock$2(), _createElementBlock$2("div", _hoisted_4$1, [
+            (_openBlock$2(true), _createElementBlock$2(_Fragment, null, _renderList(__props.visibleTasks, (task) => {
+              return (_openBlock$2(), _createElementBlock$2("div", {
                 key: task.task_id,
                 class: _normalizeClass(["task-row", { selected: __props.selectedTaskIds.includes(task.task_id) }])
               }, [
                 _createVNode$2(_component_VCheckbox, {
+                  class: "task-check",
+                  "aria-label": `选择 ${task.video_name || '未知视频'}`,
                   "model-value": __props.selectedTaskIds.includes(task.task_id),
                   density: "compact",
                   "hide-details": "",
                   "onUpdate:modelValue": value => emit('toggle-task', task, value)
-                }, null, 8, ["model-value", "onUpdate:modelValue"]),
-                _createElementVNode$2("div", _hoisted_5, [
-                  _createElementVNode$2("div", _hoisted_6, [
-                    _createElementVNode$2("strong", null, _toDisplayString$1(task.video_name || '未知视频'), 1),
-                    _createVNode$2(_component_VChip, {
-                      size: "x-small",
-                      variant: "tonal",
-                      color: statusColor(task)
-                    }, {
-                      default: _withCtx$1(() => [
-                        _createTextVNode$1(_toDisplayString$1(task.status_label || task.status), 1)
-                      ]),
-                      _: 2
-                    }, 1032, ["color"])
-                  ]),
-                  _createElementVNode$2("div", _hoisted_7, [
-                    (_openBlock$2(true), _createElementBlock$1(_Fragment, null, _renderList(pathParts(task.video_file), (part, index) => {
-                      return (_openBlock$2(), _createElementBlock$1(_Fragment, {
-                        key: `${task.task_id}-${index}`
+                }, null, 8, ["aria-label", "model-value", "onUpdate:modelValue"]),
+                _createElementVNode$2("div", _hoisted_5$1, [
+                  _createElementVNode$2("button", {
+                    type: "button",
+                    class: "task-summary",
+                    "aria-expanded": expanded.has(task.task_id),
+                    onClick: $event => (toggleDetails(task.task_id))
+                  }, [
+                    _createElementVNode$2("span", _hoisted_7$1, [
+                      _createElementVNode$2("strong", {
+                        class: "task-name",
+                        title: task.video_name
                       }, [
-                        _createElementVNode$2("span", null, _toDisplayString$1(part), 1),
-                        (index === 0 && pathParts(task.video_file).length > 1)
-                          ? (_openBlock$2(), _createElementBlock$1("br", _hoisted_8))
-                          : _createCommentVNode$1("", true)
-                      ], 64))
-                    }), 128))
-                  ]),
-                  _createElementVNode$2("div", _hoisted_9, [
-                    _createElementVNode$2("span", null, _toDisplayString$1(task.source_label || task.source), 1),
-                    (sourceText(task))
-                      ? (_openBlock$2(), _createElementBlock$1("span", _hoisted_10, _toDisplayString$1(sourceText(task)), 1))
+                        (_openBlock$2(true), _createElementBlock$2(_Fragment, null, _renderList(nameParts(task.video_name), (part, key) => {
+                          return (_openBlock$2(), _createElementBlock$2(_Fragment, { key: key }, [
+                            part
+                              ? (_openBlock$2(), _createElementBlock$2("span", {
+                                  key: 0,
+                                  class: _normalizeClass(`name-${key}`)
+                                }, _toDisplayString$1(part), 3))
+                              : _createCommentVNode$1("", true)
+                          ], 64))
+                        }), 128))
+                      ], 8, _hoisted_8),
+                      _createVNode$2(_component_VChip, {
+                        class: "task-status",
+                        size: "x-small",
+                        variant: "tonal",
+                        color: statusColor(task)
+                      }, {
+                        default: _withCtx$1(() => [
+                          _createTextVNode$1(_toDisplayString$1(task.status_label || task.status), 1)
+                        ]),
+                        _: 2
+                      }, 1032, ["color"]),
+                      _createVNode$2(_component_VIcon, {
+                        class: "task-chevron",
+                        size: "18",
+                        icon: "mdi-chevron-down"
+                      })
+                    ]),
+                    (task.video_file)
+                      ? (_openBlock$2(), _createElementBlock$2("span", _hoisted_9, _toDisplayString$1(task.video_file), 1))
                       : _createCommentVNode$1("", true),
-                    (task.output_name)
-                      ? (_openBlock$2(), _createElementBlock$1("span", _hoisted_11, "输出：" + _toDisplayString$1(task.output_name), 1))
-                      : _createCommentVNode$1("", true),
-                    _createElementVNode$2("span", null, _toDisplayString$1(task.add_time || '-'), 1),
-                    _createElementVNode$2("span", null, _toDisplayString$1(task.complete_time || '-'), 1)
-                  ]),
+                    _createElementVNode$2("span", _hoisted_10, [
+                      _createElementVNode$2("span", null, _toDisplayString$1(task.source_label || task.source), 1),
+                      (sourceText(task))
+                        ? (_openBlock$2(), _createElementBlock$2("span", _hoisted_11, _toDisplayString$1(sourceText(task)), 1))
+                        : _createCommentVNode$1("", true),
+                      (task.output_name)
+                        ? (_openBlock$2(), _createElementBlock$2("span", _hoisted_12, "输出：" + _toDisplayString$1(task.output_name), 1))
+                        : _createCommentVNode$1("", true),
+                      _createElementVNode$2("span", _hoisted_13, "添加：" + _toDisplayString$1(task.add_time || '-'), 1),
+                      _createElementVNode$2("span", _hoisted_14, "完成：" + _toDisplayString$1(task.complete_time || '-'), 1)
+                    ])
+                  ], 8, _hoisted_6$1),
                   (task.status === 'failed' && task.message)
-                    ? (_openBlock$2(), _createBlock$2(_component_VTooltip, {
+                    ? (_openBlock$2(), _createBlock$1(_component_VTooltip, {
                         key: 0,
                         location: "top",
-                        "max-width": "560"
+                        "max-width": "min(560px, 90vw)"
                       }, {
                         activator: _withCtx$1(({ props: tooltipProps }) => [
                           _createElementVNode$2("div", _mergeProps({ ref_for: true }, tooltipProps, { class: "task-message task-message-error" }), _toDisplayString$1(task.message), 17)
                         ]),
                         default: _withCtx$1(() => [
-                          _createElementVNode$2("span", null, _toDisplayString$1(task.message), 1)
+                          _createElementVNode$2("span", _hoisted_15, _toDisplayString$1(task.message), 1)
                         ]),
                         _: 2
                       }, 1024))
                     : (task.message)
-                      ? (_openBlock$2(), _createElementBlock$1("div", _hoisted_12, _toDisplayString$1(task.message), 1))
+                      ? (_openBlock$2(), _createElementBlock$2("div", _hoisted_16, _toDisplayString$1(task.message), 1))
                       : _createCommentVNode$1("", true)
                 ]),
-                _createElementVNode$2("div", _hoisted_13, [
+                _createElementVNode$2("div", _hoisted_17, [
                   _createVNode$2(_component_VBtn, {
                     size: "small",
                     color: "warning",
@@ -633,13 +682,15 @@ return (_ctx, _cache) => {
                   }, 8, ["disabled", "onClick"]),
                   _createVNode$2(_component_VBtn, {
                     size: "small",
+                    "aria-label": "重新生成（重试）",
                     color: "primary",
                     variant: "tonal",
                     disabled: !__props.canRestartTask(task) || __props.operating,
                     onClick: $event => (emit('restart', task))
                   }, {
                     default: _withCtx$1(() => [...(_cache[1] || (_cache[1] = [
-                      _createTextVNode$1(" 重新生成 ", -1)
+                      _createElementVNode$2("span", { class: "action-long" }, "重新生成", -1),
+                      _createElementVNode$2("span", { class: "action-short" }, "重试", -1)
                     ]))]),
                     _: 1
                   }, 8, ["disabled", "onClick"]),
@@ -663,12 +714,25 @@ return (_ctx, _cache) => {
 }
 
 };
-const TaskTable = /*#__PURE__*/_export_sfc(_sfc_main$2, [['__scopeId',"data-v-b89ad333"]]);
+const TaskTable = /*#__PURE__*/_export_sfc(_sfc_main$2, [['__scopeId',"data-v-80a9c4ca"]]);
 
-const {createElementVNode:_createElementVNode$1,toDisplayString:_toDisplayString,resolveComponent:_resolveComponent$1,createVNode:_createVNode$1,createTextVNode:_createTextVNode,withCtx:_withCtx,openBlock:_openBlock$1,createBlock:_createBlock$1} = await importShared('vue');
+const {createElementVNode:_createElementVNode$1,toDisplayString:_toDisplayString,resolveComponent:_resolveComponent$1,createVNode:_createVNode$1,createTextVNode:_createTextVNode,withCtx:_withCtx,openBlock:_openBlock$1,createElementBlock:_createElementBlock$1} = await importShared('vue');
 
 
-const _hoisted_1$1 = { class: "toolbar-subtitle ms-3" };
+const _hoisted_1$1 = { class: "autosub-toolbar" };
+const _hoisted_2$1 = { class: "toolbar-heading" };
+const _hoisted_3 = { class: "toolbar-subtitle" };
+const _hoisted_4 = { class: "toolbar-controls" };
+const _hoisted_5 = { class: "toolbar-selection" };
+const _hoisted_6 = {
+  class: "toolbar-batch",
+  role: "group",
+  "aria-label": "批量操作"
+};
+const _hoisted_7 = { class: "toolbar-utilities" };
+
+const {computed: computed$1} = await importShared('vue');
+
 
 
 const _sfc_main$1 = {
@@ -730,105 +794,122 @@ const props = __props;
 
 const emit = __emit;
 
+const sortLabel = computed$1(() => props.sortOrder === 'desc' ? '最新在前，切换为最早在前' : '最早在前，切换为最新在前');
+const selectLabel = computed$1(() => props.allVisibleSelected ? '取消全选' : '全选');
+
 function toggleSortOrder() {
   emit('update:sortOrder', props.sortOrder === 'desc' ? 'asc' : 'desc');
 }
 
 return (_ctx, _cache) => {
-  const _component_VSpacer = _resolveComponent$1("VSpacer");
   const _component_VBtn = _resolveComponent$1("VBtn");
-  const _component_VToolbar = _resolveComponent$1("VToolbar");
+  const _component_VIcon = _resolveComponent$1("VIcon");
 
-  return (_openBlock$1(), _createBlock$1(_component_VToolbar, {
-    density: "comfortable",
-    color: "transparent",
-    class: "autosub-toolbar"
-  }, {
-    default: _withCtx(() => [
-      _createElementVNode$1("div", null, [
-        _cache[6] || (_cache[6] = _createElementVNode$1("div", { class: "text-h6 ms-3" }, "AI字幕生成(联动版)", -1)),
-        _createElementVNode$1("div", _hoisted_1$1, _toDisplayString(__props.status.message || '查看任务数据'), 1)
+  return (_openBlock$1(), _createElementBlock$1("header", _hoisted_1$1, [
+    _createElementVNode$1("div", _hoisted_2$1, [
+      _cache[6] || (_cache[6] = _createElementVNode$1("div", { class: "toolbar-title" }, "AI字幕生成(联动版)", -1)),
+      _createElementVNode$1("div", _hoisted_3, _toDisplayString(__props.status.message || '查看任务数据'), 1)
+    ]),
+    _createElementVNode$1("div", _hoisted_4, [
+      _createElementVNode$1("div", _hoisted_5, [
+        _createVNode$1(_component_VBtn, {
+          variant: "tonal",
+          icon: __props.sortOrder === 'desc' ? 'mdi-sort-clock-descending' : 'mdi-sort-clock-ascending',
+          "aria-label": sortLabel.value,
+          title: sortLabel.value,
+          onClick: toggleSortOrder
+        }, null, 8, ["icon", "aria-label", "title"]),
+        _createVNode$1(_component_VBtn, {
+          variant: "tonal",
+          icon: __props.allVisibleSelected ? 'mdi-checkbox-multiple-marked-outline' : 'mdi-checkbox-multiple-blank-outline',
+          "aria-label": selectLabel.value,
+          title: selectLabel.value,
+          "aria-pressed": __props.allVisibleSelected,
+          disabled: !__props.visibleTasks.length,
+          onClick: _cache[0] || (_cache[0] = $event => (emit('toggle-all')))
+        }, null, 8, ["icon", "aria-label", "title", "aria-pressed", "disabled"])
       ]),
-      _createVNode$1(_component_VSpacer),
-      _createVNode$1(_component_VBtn, {
-        variant: "tonal",
-        "prepend-icon": __props.sortOrder === 'desc' ? 'mdi-sort-clock-descending' : 'mdi-sort-clock-ascending',
-        onClick: toggleSortOrder
-      }, {
-        default: _withCtx(() => [
-          _createTextVNode(_toDisplayString(__props.sortOrder === 'desc' ? '最新在前' : '最早在前'), 1)
-        ]),
-        _: 1
-      }, 8, ["prepend-icon"]),
-      _createVNode$1(_component_VBtn, {
-        variant: "tonal",
-        "prepend-icon": "mdi-checkbox-multiple-marked-outline",
-        disabled: !__props.visibleTasks.length,
-        onClick: _cache[0] || (_cache[0] = $event => (emit('toggle-all')))
-      }, {
-        default: _withCtx(() => [
-          _createTextVNode(_toDisplayString(__props.allVisibleSelected ? '取消全选' : '全选'), 1)
-        ]),
-        _: 1
-      }, 8, ["disabled"]),
-      _createVNode$1(_component_VBtn, {
-        color: "warning",
-        variant: "tonal",
-        "prepend-icon": "mdi-cancel",
-        disabled: !__props.cancellableSelected.length || __props.operating,
-        loading: __props.operation === 'cancel',
-        onClick: _cache[1] || (_cache[1] = $event => (emit('cancel-selected')))
-      }, {
-        default: _withCtx(() => [...(_cache[7] || (_cache[7] = [
-          _createTextVNode(" 批量取消 ", -1)
-        ]))]),
-        _: 1
-      }, 8, ["disabled", "loading"]),
-      _createVNode$1(_component_VBtn, {
-        color: "primary",
-        variant: "tonal",
-        "prepend-icon": "mdi-restart",
-        disabled: !__props.restartableSelected.length || __props.operating,
-        loading: __props.operation === 'restart',
-        onClick: _cache[2] || (_cache[2] = $event => (emit('restart-selected')))
-      }, {
-        default: _withCtx(() => [...(_cache[8] || (_cache[8] = [
-          _createTextVNode(" 批量重新生成 ", -1)
-        ]))]),
-        _: 1
-      }, 8, ["disabled", "loading"]),
-      _createVNode$1(_component_VBtn, {
-        color: "error",
-        variant: "tonal",
-        "prepend-icon": "mdi-delete-outline",
-        disabled: !__props.deletableSelected.length || __props.operating,
-        loading: __props.operation === 'delete',
-        onClick: _cache[3] || (_cache[3] = $event => (emit('delete-selected')))
-      }, {
-        default: _withCtx(() => [...(_cache[9] || (_cache[9] = [
-          _createTextVNode(" 批量删除 ", -1)
-        ]))]),
-        _: 1
-      }, 8, ["disabled", "loading"]),
+      _createElementVNode$1("div", _hoisted_6, [
+        _createVNode$1(_component_VBtn, {
+          "aria-label": "批量取消",
+          color: "warning",
+          variant: "tonal",
+          disabled: !__props.cancellableSelected.length || __props.operating,
+          loading: __props.operation === 'cancel',
+          onClick: _cache[1] || (_cache[1] = $event => (emit('cancel-selected')))
+        }, {
+          default: _withCtx(() => [
+            _createVNode$1(_component_VIcon, {
+              class: "toolbar-icon",
+              start: "",
+              icon: "mdi-cancel"
+            }),
+            _cache[7] || (_cache[7] = _createElementVNode$1("span", { class: "toolbar-long" }, "批量", -1)),
+            _cache[8] || (_cache[8] = _createTextVNode("取消 ", -1))
+          ]),
+          _: 1
+        }, 8, ["disabled", "loading"]),
+        _createVNode$1(_component_VBtn, {
+          color: "primary",
+          variant: "tonal",
+          "aria-label": "批量重新生成（批量重试）",
+          disabled: !__props.restartableSelected.length || __props.operating,
+          loading: __props.operation === 'restart',
+          onClick: _cache[2] || (_cache[2] = $event => (emit('restart-selected')))
+        }, {
+          default: _withCtx(() => [
+            _createVNode$1(_component_VIcon, {
+              class: "toolbar-icon",
+              start: "",
+              icon: "mdi-restart"
+            }),
+            _cache[9] || (_cache[9] = _createElementVNode$1("span", { class: "toolbar-long" }, "批量重新生成", -1)),
+            _cache[10] || (_cache[10] = _createElementVNode$1("span", { class: "toolbar-short" }, "重试", -1))
+          ]),
+          _: 1
+        }, 8, ["disabled", "loading"]),
+        _createVNode$1(_component_VBtn, {
+          "aria-label": "批量删除",
+          color: "error",
+          variant: "tonal",
+          disabled: !__props.deletableSelected.length || __props.operating,
+          loading: __props.operation === 'delete',
+          onClick: _cache[3] || (_cache[3] = $event => (emit('delete-selected')))
+        }, {
+          default: _withCtx(() => [
+            _createVNode$1(_component_VIcon, {
+              class: "toolbar-icon",
+              start: "",
+              icon: "mdi-delete-outline"
+            }),
+            _cache[11] || (_cache[11] = _createElementVNode$1("span", { class: "toolbar-long" }, "批量", -1)),
+            _cache[12] || (_cache[12] = _createTextVNode("删除 ", -1))
+          ]),
+          _: 1
+        }, 8, ["disabled", "loading"])
+      ])
+    ]),
+    _createElementVNode$1("div", _hoisted_7, [
       _createVNode$1(_component_VBtn, {
         icon: "mdi-refresh",
+        "aria-label": "刷新",
         variant: "text",
         loading: __props.loading,
         onClick: _cache[4] || (_cache[4] = $event => (emit('refresh')))
       }, null, 8, ["loading"]),
       _createVNode$1(_component_VBtn, {
         icon: "mdi-close",
+        "aria-label": "关闭",
         variant: "text",
         onClick: _cache[5] || (_cache[5] = $event => (emit('close')))
       })
-    ]),
-    _: 1
-  }))
+    ])
+  ]))
 }
 }
 
 };
-const TaskToolbar = /*#__PURE__*/_export_sfc(_sfc_main$1, [['__scopeId',"data-v-0f14cdad"]]);
+const TaskToolbar = /*#__PURE__*/_export_sfc(_sfc_main$1, [['__scopeId',"data-v-9949290e"]]);
 
 const {unref:_unref,isRef:_isRef,createVNode:_createVNode,resolveComponent:_resolveComponent,openBlock:_openBlock,createBlock:_createBlock,createCommentVNode:_createCommentVNode,createElementVNode:_createElementVNode,createElementBlock:_createElementBlock} = await importShared('vue');
 
@@ -836,7 +917,7 @@ const {unref:_unref,isRef:_isRef,createVNode:_createVNode,resolveComponent:_reso
 const _hoisted_1 = { class: "autosub-page" };
 const _hoisted_2 = { class: "autosub-content" };
 
-const {computed,onMounted} = await importShared('vue');
+const {computed,inject,onMounted,watch} = await importShared('vue');
 
 
 const _sfc_main = {
@@ -896,6 +977,11 @@ const {
   pluginBase,
 });
 
+const toast = inject('moviepilot:toast', null);
+watch(message, text => {
+  if (text) toast?.success(text);
+});
+
 onMounted(loadTasks);
 
 return (_ctx, _cache) => {
@@ -927,21 +1013,22 @@ return (_ctx, _cache) => {
       (_unref(error))
         ? (_openBlock(), _createBlock(_component_VAlert, {
             key: 0,
-            class: "mb-4",
+            class: "mb-4 text-break",
+            density: "compact",
             type: "error",
             variant: "tonal",
             text: _unref(error)
           }, null, 8, ["text"]))
-        : _createCommentVNode("", true),
-      (_unref(message))
-        ? (_openBlock(), _createBlock(_component_VAlert, {
-            key: 1,
-            class: "mb-4",
-            type: "success",
-            variant: "tonal",
-            text: _unref(message)
-          }, null, 8, ["text"]))
-        : _createCommentVNode("", true),
+        : (_unref(message) && !_unref(toast))
+          ? (_openBlock(), _createBlock(_component_VAlert, {
+              key: 1,
+              class: "mb-4 text-break",
+              density: "compact",
+              type: "success",
+              variant: "tonal",
+              text: _unref(message)
+            }, null, 8, ["text"]))
+          : _createCommentVNode("", true),
       _createVNode(TaskStatusFilter, {
         "status-chips": _unref(statusChips),
         "status-filter": _unref(statusFilter),
@@ -962,7 +1049,7 @@ return (_ctx, _cache) => {
         onDelete: _cache[7] || (_cache[7] = task => _unref(deleteTasks)([task]))
       }, null, 8, ["loading", "tasks", "visible-tasks", "selected-task-ids", "operating", "can-cancel-task", "can-restart-task", "can-delete-task", "onToggleTask"])
     ]),
-    _createVNode(_sfc_main$4, {
+    _createVNode(RestartDialog, {
       modelValue: _unref(restartDialog),
       "onUpdate:modelValue": _cache[8] || (_cache[8] = $event => (_isRef(restartDialog) ? (restartDialog).value = $event : null)),
       "restart-source-policy": _unref(restartSourcePolicy),
@@ -978,6 +1065,6 @@ return (_ctx, _cache) => {
 }
 
 };
-const Page = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-6257e2a3"]]);
+const Page = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-585266af"]]);
 
 export { Page as default };

@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import re
 import shutil
+from dataclasses import replace
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Literal, Optional, Tuple
 
 from .subtitle_language import is_chinese_language_suffix
 from .subtitle_formats import is_bitmap_subtitle, is_text_subtitle
@@ -16,6 +18,27 @@ SessionLoader = Callable[[str], Tuple[Path, Dict[str, Any]]]
 TimelineCacheDir = Callable[[], Path]
 
 
+DEFAULT_MARKER = ".default"
+LOW_CONFIDENCE_CONFLICT = "调轴低可信，已跳过同名字幕"
+
+
+def _split_output_suffix(value: Any) -> Tuple[str, bool]:
+    # Emby flags are filename components, never part of a language code.
+    suffix = str(value or "").strip().lower()
+    language = re.sub(r"(?:[.]default)+$", "", suffix)
+    return language, language != suffix
+
+
+def normalize_output_language_suffix(value: Any, normalize_language_suffix: NormalizeLanguageSuffix) -> str:
+    language, is_default = _split_output_suffix(value)
+    normalized = normalize_language_suffix(language)
+    # Language matching treats chs as chi, but an explicit filename choice must survive.
+    tokens = re.split(r"[&+/,]+", language)
+    if any(token.strip() == "chs" for token in tokens):
+        normalized = "&".join("chs" if part == "chi" else part for part in normalized.split("&"))
+    return normalized + DEFAULT_MARKER if is_default else normalized
+
+
 def build_destination_name(
     target_entry: Dict[str, Any],
     subtitle_info: Dict[str, Any],
@@ -24,7 +47,7 @@ def build_destination_name(
     normalize_language_suffix: NormalizeLanguageSuffix,
 ) -> str:
     basename = normalize_text(target_entry.get("basename")) or "subtitle"
-    language_suffix = normalize_language_suffix(subtitle_info.get("language_suffix"))
+    language_suffix = normalize_output_language_suffix(subtitle_info.get("language_suffix"), normalize_language_suffix)
     ext = normalize_text(subtitle_info.get("ext")) or ".srt"
     if not ext.startswith("."):
         ext = f".{ext}"
@@ -44,7 +67,7 @@ def expand_vobsub_items(
         return str(upload.get("archive_name", "")).casefold(), stem
 
     expanded = [dict(item) for item in items]
-    for item in items:
+    for item in list(expanded):
         upload = upload_map.get(item.get("upload_id"))
         if not upload:
             continue
@@ -64,12 +87,17 @@ def expand_vobsub_items(
             raise http_exception(status_code=400, detail=f"VobSub 配对文件无效: {companion.get('source_name')}")
         selected = [entry for entry in expanded if entry.get("upload_id") == companion["upload_id"]]
         if selected:
-            if any(
-                entry.get("target_id") != item.get("target_id")
-                or normalize_language_suffix(entry.get("language_suffix")) != normalize_language_suffix(item.get("language_suffix"))
-                for entry in selected
-            ):
+            suffixes = [_split_output_suffix(entry.get("language_suffix")) for entry in [item, *selected]]
+            languages = {normalize_language_suffix(language) for language, _ in suffixes}
+            if len(languages) != 1 or any(entry.get("target_id") != item.get("target_id") for entry in selected):
                 raise http_exception(status_code=400, detail="VobSub 的 IDX/SUB 必须匹配同一目标和语言")
+            # Both halves share explicit chs and default choices, even if only one was edited.
+            outputs = [normalize_output_language_suffix(lang, normalize_language_suffix) for lang, _ in suffixes]
+            pair_suffix = next((lang for lang in outputs if "chs" in lang.split("&")), outputs[0])
+            if any(is_default for _, is_default in suffixes):
+                pair_suffix += DEFAULT_MARKER
+            for entry in [item, *selected]:
+                entry["language_suffix"] = pair_suffix
             continue
         expanded.append({**item, "upload_id": companion["upload_id"], "ext": extension})
     return expanded
@@ -119,7 +147,7 @@ def build_write_operations(
         item_ext = normalize_text(item.get("ext")) or upload_info.get("ext") or ".srt"
         if is_bitmap_subtitle(source_path):
             item_ext = source_path.suffix.lower()
-        item_suffix = normalize_language_suffix(item.get("language_suffix"))
+        item_suffix = normalize_output_language_suffix(item.get("language_suffix"), normalize_language_suffix)
         destination_name = build_destination_name_func(
             target_entry,
             {
@@ -138,7 +166,7 @@ def build_write_operations(
                 "target_entry": target_entry,
                 "video_path": video_path,
                 "source_path": source_path,
-                "language_suffix": item_suffix,
+                "language_suffix": item_suffix.removesuffix(DEFAULT_MARKER),
                 "destination_name": destination_name,
                 "destination_path": video_path.parent / destination_name,
             }
@@ -198,6 +226,53 @@ def backup_subtitle_if_needed(subtitle_path: Path) -> Optional[Path]:
     if not backup_path.exists():
         shutil.copyfile(subtitle_path, backup_path)
     return backup_path
+
+
+def _copy_if_absent(source: Path, destination: Path) -> bool:
+    try:
+        output = destination.open("xb")
+    except FileExistsError:
+        return False
+    try:
+        with output, source.open("rb") as stream:
+            shutil.copyfileobj(stream, output)
+    except OSError:
+        destination.unlink(missing_ok=True)
+        raise
+    return True
+
+
+def _same_subtitle_content(source: Path, existing: Path) -> bool:
+    with source.open("rb") as left, existing.open("rb") as right:
+        while True:
+            block = left.read(128 * 1024)
+            if block != right.read(128 * 1024):
+                return False
+            if not block:
+                return True
+
+
+def _auto_write_groups(operations: List[Dict[str, Any]]) -> Iterable[List[Dict[str, Any]]]:
+    # An IDX and its SUB are one subtitle, even when expanded far apart in the batch.
+    groups = {}
+    for operation in operations:
+        path = operation["destination_path"]
+        key = path.with_suffix("") if path.suffix.lower() in {".idx", ".sub"} else path
+        groups.setdefault((operation["target_entry"]["id"], key), []).append(operation)
+    return groups.values()
+
+
+def _mark_default_if_missing(group: List[Dict[str, Any]], subtitles: List[Dict[str, Any]]) -> None:
+    # Keep the user's existing choice. A paired IDX/SUB counts as one track.
+    existing = (Path(item.get("path") or item.get("name") or "") for item in subtitles)
+    if any(path.stem.lower().endswith(DEFAULT_MARKER) for path in existing):
+        return
+    for op in group:
+        path = op["destination_path"]
+        if not path.stem.lower().endswith(DEFAULT_MARKER):
+            path = path.with_suffix(DEFAULT_MARKER + path.suffix)
+            op["destination_path"] = path
+            op["destination_name"] = path.name
 
 
 class SubtitleWriter:
@@ -296,6 +371,45 @@ class SubtitleWriter:
         except Exception as exc:
             self._logger.warning("[SubtitleManualUpload] 通知 Emby 扫描外挂字幕失败，不影响字幕写入: %s", exc)
 
+    def _already_present(self, group: List[Dict[str, Any]], subtitles: List[Dict[str, Any]]) -> bool:
+        if not subtitles:
+            return False
+        sources = [op["write_source_path"] for op in group]
+        sizes = [source.stat().st_size for source in sources]
+        # Match a complete VobSub pair under one existing stem, never two unrelated halves.
+        if len(group) == 2:
+            pairs = {}
+            for item in subtitles:
+                if item.get("path"):
+                    path = Path(item["path"])
+                    pairs.setdefault(path.with_suffix(""), {})[path.suffix.lower()] = item
+            extensions = [op["destination_path"].suffix.lower() for op in group]
+            candidates = (
+                [pair[ext] for ext in extensions] for pair in pairs.values() if ".idx" in pair and ".sub" in pair
+            )
+        else:
+            candidates = ([item] for item in subtitles if item.get("path"))
+        for candidate in candidates:
+            if any(item.get("size") != size for item, size in zip(candidate, sizes)):
+                continue
+            try:
+                if all(_same_subtitle_content(source, Path(item["path"])) for source, item in zip(sources, candidate)):
+                    return True
+            except OSError as exc:
+                self._logger.warning("[SubtitleManualUpload] 已有字幕内容比对失败: %s", exc)
+        return False
+
+    def _report_uncertain_timeline(self, operation: Dict[str, Any], *, skip_reason: str = "") -> None:
+        result = operation["timeline_result"]
+        if skip_reason:
+            operation["timeline_skip_reason"] = skip_reason
+        message = skip_reason or "调轴低可信，已保留原始时间轴写入"
+        self._owner._set_timeline_task(operation, status="skipped", message=message, timeline_result=result)
+        self._logger.warning(
+            "[SubtitleManualUpload] %s target=%s result=%s",
+            message, operation["destination_name"], self._owner._timeline_rejection_message(result),
+        )
+
     def write_operations_to_disk(
         self,
         *,
@@ -304,12 +418,23 @@ class SubtitleWriter:
         fix_timeline: bool = False,
         allow_risky_offset: bool = False,
         force_low_confidence: bool = False,
+        auto_targets: Optional[Dict[str, Dict[str, Any]]] = None,
+        preserve_existing: bool = False,
+        low_confidence_action: Literal["reject", "keep_original", "skip"] = "reject",
     ) -> Tuple[List[Dict[str, Any]], int, int]:
         owner = self._owner
         fixed_dir = session_dir / "timeline_fixed"
         simplified_dir = session_dir / "simplified"
         encoded_dir = session_dir / "utf8"
+        if auto_targets is not None and preserve_existing:
+            for group in _auto_write_groups(operations):
+                if any(op["destination_path"].exists() for op in group):
+                    for op in group:
+                        op["already_exists"] = True
+            operations = [op for op in operations if not op.get("already_exists")]
         for operation in operations:
+            operation.pop("timeline_skip_reason", None)
+            operation.pop("keep_original", None)
             operation["write_source_path"] = operation["source_path"]
             if is_text_subtitle(operation["source_path"]):
                 encoded_path = encoded_dir / f"{operation['upload_info'].get('upload_id')}{operation['source_path'].suffix}"
@@ -384,6 +509,17 @@ class SubtitleWriter:
                         detail=f"智能调轴失败: {operation['upload_info'].get('source_name')} - {exc}",
                     ) from exc
                 if owner._timeline_result_blocks_auto_write(timeline_result):
+                    if not force_low_confidence and low_confidence_action in {"keep_original", "skip"}:
+                        # 风险标记也可能拦下已生成的调轴文件，保留编码转换后的原轴输入。
+                        operation["timeline_result"] = replace(timeline_result, applied=False)
+                        if low_confidence_action == "skip":
+                            self._report_uncertain_timeline(operation, skip_reason="调轴低可信，保留历史字幕原文件")
+                        elif operation["destination_path"].exists():
+                            self._report_uncertain_timeline(operation, skip_reason=LOW_CONFIDENCE_CONFLICT)
+                        else:
+                            operation["keep_original"] = True
+                            self.maybe_convert_operation_to_simplified(operation, simplified_dir)
+                        continue
                     rejection = owner._timeline_rejection_message(timeline_result)
                     if not force_low_confidence:
                         owner._set_timeline_task(
@@ -412,35 +548,70 @@ class SubtitleWriter:
                 )
             self.maybe_convert_operation_to_simplified(operation, simplified_dir)
 
-        written_results = []
-        for operation in operations:
-            destination_path = operation["destination_path"]
-            temp_path = destination_path.with_name(f"{destination_path.name}.mp-uploading")
-            if temp_path.exists():
-                temp_path.unlink()
+        # Compare the actual output after encoding, timeline adjustment and conversion.
+        if auto_targets is not None:
+            mark_default = getattr(owner, "_auto_default_subtitle", False)
+            seen_targets = set()
+            for group in _auto_write_groups(operations):
+                target_id = group[0]["target_entry"]["id"]
+                subtitles = auto_targets[target_id].get("subtitles") or []
+                if self._already_present(group, subtitles):
+                    for op in group:
+                        op["already_exists"] = True
+                    continue
+                if mark_default and target_id not in seen_targets:
+                    seen_targets.add(target_id)
+                    _mark_default_if_missing(group, subtitles)
+                    # The marked name may already exist even if the inventory snapshot is stale.
+                    if preserve_existing and any(op["destination_path"].exists() for op in group):
+                        for op in group:
+                            op["already_exists"] = True
+            operations = [op for op in operations if not op.get("already_exists")]
+            if not operations:
+                return [], 0, 0
 
-            backup_path = backup_subtitle_if_needed(destination_path)
-            shutil.copyfile(operation["write_source_path"], temp_path)
-            temp_path.replace(destination_path)
+        written_results = []
+        touched_targets: Dict[str, Dict[str, Any]] = {}
+        for operation in operations:
+            if operation.get("timeline_skip_reason"):
+                continue
+            destination_path = operation["destination_path"]
             timeline_result = operation.get("timeline_result")
+            timeline = timeline_result.to_dict() if timeline_result else {"enabled": False}
+            if operation.get("keep_original"):
+                # 调轴期间也可能出现同名文件，落盘时只允许新建。
+                if not _copy_if_absent(operation["write_source_path"], destination_path):
+                    self._report_uncertain_timeline(operation, skip_reason=LOW_CONFIDENCE_CONFLICT)
+                    continue
+                backup_path = None
+                timeline["kept_original"] = True
+                self._report_uncertain_timeline(operation)
+            else:
+                temp_path = destination_path.with_name(f"{destination_path.name}.mp-uploading")
+                if temp_path.exists():
+                    temp_path.unlink()
+                backup_path = backup_subtitle_if_needed(destination_path)
+                shutil.copyfile(operation["write_source_path"], temp_path)
+                temp_path.replace(destination_path)
+            entry = operation["target_entry"]
+            touched_targets[str(operation["video_path"])] = entry
+            target = auto_targets[entry["id"]] if auto_targets is not None else owner._target_from_entry(entry)
             written_results.append(
                 {
                     "source_name": operation["upload_info"].get("source_name"),
                     "archive_name": operation["upload_info"].get("archive_name"),
-                    "target_label": owner._target_from_entry(operation["target_entry"]).get("label"),
+                    "target_label": target.get("label"),
                     "output_name": operation["destination_name"],
                     "output_path": str(destination_path),
                     "backup_path": str(backup_path) if backup_path else "",
                     "backup_available": bool(backup_path and backup_path.exists()),
-                    "timeline": timeline_result.to_dict() if timeline_result else {"enabled": False},
+                    "timeline": timeline,
                     "simplified": operation.get("simplified_result") or {"enabled": False, "converted": False},
                 }
             )
 
-        touched_targets: Dict[str, Dict[str, Any]] = {
-            str(operation["video_path"]): operation["target_entry"]
-            for operation in operations
-        }
+        if not written_results:
+            return [], 0, 0
         for video_path in (Path(path) for path in touched_targets):
             owner._remove_ext_marks(video_path)
             inventory = owner.services.subtitle_inventory()
@@ -498,18 +669,30 @@ class SubtitleWriter:
             fix_timeline,
         )
         operations = self.build_write_operations(items, upload_map, target_entries)
+        multiple_videos = len({op["video_path"] for op in operations}) > 1
         written_results, fixed_count, simplified_count = self.write_operations_to_disk(
             session_dir=session_dir,
             operations=operations,
             fix_timeline=fix_timeline,
             allow_risky_offset=allow_risky_offset,
+            low_confidence_action="keep_original" if multiple_videos else "reject",
         )
+        skipped = [
+            {"target_id": op["target_entry"]["id"], "output_name": op["destination_name"],
+             "reason": op["timeline_skip_reason"]}
+            for op in operations if op.get("timeline_skip_reason")
+        ]
 
         shutil.rmtree(session_dir, ignore_errors=True)
 
         message = f"已写入 {len(written_results)} 个字幕文件"
         if fix_timeline:
             message += f"，智能调轴 {fixed_count} 个"
+            kept = sum(1 for item in written_results if item["timeline"].get("kept_original"))
+            if kept:
+                message += f"，低可信保留原轴 {kept} 个"
+            if skipped:
+                message += f"，低可信跳过同名字幕 {len(skipped)} 个"
         if owner._traditional_to_simplified:
             message += f"，繁转简 {simplified_count} 个"
 
@@ -525,7 +708,7 @@ class SubtitleWriter:
             {
                 "count": len(written_results),
                 "written": written_results,
-                "skipped": locked_skipped,
+                "skipped": [*locked_skipped, *skipped],
             },
             message,
         )
@@ -566,13 +749,17 @@ class SubtitleWriter:
     ) -> None:
         owner = self._owner
         try:
-            self.write_operations_to_disk(
+            written, _, _ = self.write_operations_to_disk(
                 session_dir=session_dir,
                 operations=operations,
                 fix_timeline=True,
                 allow_risky_offset=allow_risky_offset,
+                low_confidence_action="skip" if len(operations) > 1 else "reject",
             )
-            self._logger.info("[SubtitleManualUpload] 匹配历史智能调轴完成 count=%s", len(operations))
+            self._logger.info(
+                "[SubtitleManualUpload] 匹配历史智能调轴完成 written=%s skipped=%s",
+                len(written), len(operations) - len(written),
+            )
         except Exception as exc:
             self._logger.error("[SubtitleManualUpload] 匹配历史智能调轴失败: %s", exc)
             timeline_tasks = owner.services.timeline_tasks()

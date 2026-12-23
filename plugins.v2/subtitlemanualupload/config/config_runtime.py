@@ -24,8 +24,12 @@ RUNTIME_CONFIG_FIELDS = (
     ("_opensubtitles_password", "opensubtitles_password"),
     ("_ai_link_enabled", "ai_link_enabled"),
     ("_traditional_to_simplified", "traditional_to_simplified"),
+    ("_auto_default_subtitle", "auto_default_subtitle"),
     ("_emby_refresh_after_subtitle_write", "emby_refresh_after_subtitle_write"),
     ("_auto_search_on_transfer", "auto_search_on_transfer"),
+    ("_auto_transfer_retry_enabled", "auto_transfer_retry_enabled"),
+    ("_auto_transfer_retry_interval_hours", "auto_transfer_retry_interval_hours"),
+    ("_auto_transfer_retry_max_attempts", "auto_transfer_retry_max_attempts"),
     ("_auto_skip_chinese_media_on_transfer", "auto_skip_chinese_media_on_transfer"),
     ("_auto_transfer_subtitle_strategy", "auto_transfer_subtitle_strategy"),
     ("_trust_transfer_history_paths", "trust_transfer_history_paths"),
@@ -35,6 +39,7 @@ RUNTIME_CONFIG_FIELDS = (
     ("_auto_multi_subtitle_mode", "auto_multi_subtitle_mode"),
     ("_auto_subtitle_language_priority", "auto_subtitle_language_priority"),
     ("_auto_subtitle_language_strict", "auto_subtitle_language_strict"),
+    ("_auto_subtitle_language_fallback", "auto_subtitle_language_fallback"),
     ("_auto_subtitle_format_priority", "auto_subtitle_format_priority"),
     ("_auto_ass_to_srt_for_ai", "auto_ass_to_srt_for_ai"),
     ("_timeline_max_offset_seconds", "timeline_max_offset_seconds"),
@@ -47,8 +52,12 @@ CLASS_RUNTIME_CONFIG_FIELDS = (
     "_rar_dependency_mode",
     "_rar_tool_path",
     "_traditional_to_simplified",
+    "_auto_default_subtitle",
     "_emby_refresh_after_subtitle_write",
     "_auto_search_on_transfer",
+    "_auto_transfer_retry_enabled",
+    "_auto_transfer_retry_interval_hours",
+    "_auto_transfer_retry_max_attempts",
     "_auto_skip_chinese_media_on_transfer",
     "_auto_transfer_subtitle_strategy",
     "_trust_transfer_history_paths",
@@ -58,6 +67,7 @@ CLASS_RUNTIME_CONFIG_FIELDS = (
     "_auto_multi_subtitle_mode",
     "_auto_subtitle_language_priority",
     "_auto_subtitle_language_strict",
+    "_auto_subtitle_language_fallback",
     "_auto_subtitle_format_priority",
     "_auto_ass_to_srt_for_ai",
     "_timeline_max_offset_seconds",
@@ -103,11 +113,13 @@ def reset_runtime_state(owner: Any) -> None:
     owner._match_history_refresh_lock = threading.Lock()
     owner._match_history_build_lock = threading.Lock()
     owner._timeline_tasks = OrderedDict()
-    owner._transfer_auto_recent = {}
-    owner._transfer_auto_lock = threading.Lock()
-    owner._auto_transfer_tasks = OrderedDict()
-    owner._auto_transfer_worker = None
-    owner._auto_transfer_stopping = False
+    # A config reload must not replace the queue underneath a live worker.
+    if "_auto_transfer_tasks" not in vars(owner):
+        owner._transfer_auto_recent = {}
+        owner._transfer_auto_lock = threading.Lock()
+        owner._auto_transfer_tasks = OrderedDict()
+        owner._auto_transfer_worker = None
+        owner._auto_transfer_stopping = False
     owner._auto_season_package_cache = OrderedDict()
     owner._cache_refreshing = False
     owner._cache_refresh_started_at = ""
@@ -123,8 +135,12 @@ def build_save_config_payload(owner: Any) -> dict[str, Any]:
         "rar_dependency_mode": owner._rar_dependency_mode,
         "rar_tool_path": owner._rar_tool_path,
         "traditional_to_simplified": owner._traditional_to_simplified,
+        "auto_default_subtitle": owner._auto_default_subtitle,
         "emby_refresh_after_subtitle_write": owner._emby_refresh_after_subtitle_write,
         "auto_search_on_transfer": owner._auto_search_on_transfer,
+        "auto_transfer_retry_enabled": owner._auto_transfer_retry_enabled,
+        "auto_transfer_retry_interval_hours": owner._auto_transfer_retry_interval_hours,
+        "auto_transfer_retry_max_attempts": owner._auto_transfer_retry_max_attempts,
         "auto_skip_chinese_media_on_transfer": owner._auto_skip_chinese_media_on_transfer,
         "auto_transfer_subtitle_strategy": owner._auto_transfer_subtitle_strategy,
         "trust_transfer_history_paths": owner._trust_transfer_history_paths,
@@ -155,6 +171,7 @@ def build_save_config_payload(owner: Any) -> dict[str, Any]:
         "auto_multi_subtitle_mode": owner._auto_multi_subtitle_mode,
         "auto_subtitle_language_priority": list(owner._auto_subtitle_language_priority),
         "auto_subtitle_language_strict": owner._auto_subtitle_language_strict,
+        "auto_subtitle_language_fallback": owner._auto_subtitle_language_fallback,
         "auto_subtitle_format_priority": list(owner._auto_subtitle_format_priority),
         "auto_ass_to_srt_for_ai": owner._auto_ass_to_srt_for_ai,
     }

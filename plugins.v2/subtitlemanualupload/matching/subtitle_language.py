@@ -221,43 +221,59 @@ def detect_language_profile(file_name: str, raw_bytes: bytes, subtitle_exts: Ite
     elif (has_chinese_name or (has_cjk and not has_kana and not has_hangul)) and (has_english_name or has_ascii):
         suffix = "chi&eng"
         label = "中英双语"
-    elif any(token in lowered for token in ("zh-hant", "zh_tw", "zh-tw", "cht", "繁体", "繁中", "big5")) or re.search(
-        r"(^|[\s._\-\[\]()])(?:tw|hk)(?=$|[\s._\-\[\]()])",
+    elif any(token in lowered for token in ("繁体", "繁中")) or re.search(
+        r"(^|[\s._\-\[\]()/+&,])(?:zh-hant|zh_tw|zh-tw|cht|big5|tw|hk)(?=$|[\s._\-\[\]()/+&,])",
         lowered,
     ):
         suffix = "cht"
         label = "繁中"
-    elif any(token in lowered for token in ("zh-hans", "zh_cn", "zh-cn", "chs", "简体", "简中", "gb")):
+    elif any(token in lowered for token in ("简体", "简中")) or re.search(
+        r"(^|[\s._\-\[\]()/+&,])(?:zh-hans|zh_cn|zh-cn|chs|gb)(?=$|[\s._\-\[\]()/+&,])",
+        lowered,
+    ):
         suffix = "chi"
         label = "简中"
-    elif any(token in lowered for token in ("zh", "chi", "zho", "cmn", "中文", "中字")) or (has_cjk and not has_kana and not has_hangul):
+    elif (
+        any(token in lowered for token in ("中文", "中字"))
+        or re.search(r"(^|[\s._\-\[\]()/+&,])(?:zh|chi|zho|cmn)(?=$|[\s._\-\[\]()/+&,])", lowered)
+        or (has_cjk and not has_kana and not has_hangul)
+    ):
         suffix = "chi"
         label = "中文"
-    elif any(token in lowered for token in ("jpn", "japanese", "日文", "日语", ".ja.")) or has_kana:
+    elif any(token in lowered for token in ("日文", "日语")) or re.search(
+        r"(^|[\s._\-\[\]()/+&,])(?:jpn|japanese|ja|jp)(?=$|[\s._\-\[\]()/+&,])",
+        lowered,
+    ) or has_kana:
         suffix = "jpn"
         label = "日文"
-    elif any(token in lowered for token in ("kor", "korean", "韩文", "韩语", ".ko.")) or has_hangul:
+    elif any(token in lowered for token in ("韩文", "韩语")) or re.search(
+        r"(^|[\s._\-\[\]()/+&,])(?:kor|korean|ko|kr)(?=$|[\s._\-\[\]()/+&,])",
+        lowered,
+    ) or has_hangul:
         suffix = "kor"
         label = "韩文"
-    elif any(token in lowered for token in ("eng", "english", "英文", "英语", ".en.")) or has_ascii:
+    elif any(token in lowered for token in ("英文", "英语")) or re.search(
+        r"(^|[\s._\-\[\]()/+&,])(?:eng|english|en)(?=$|[\s._\-\[\]()/+&,])",
+        lowered,
+    ) or has_ascii:
         suffix = "eng"
         label = "英文"
-    elif any(token in lowered for token in ("fre", "fra", "french", "français", ".fr.")):
+    elif re.search(r"(^|[\s._\-\[\]()/+&,])(?:fre|fra|french|français|fr)(?=$|[\s._\-\[\]()/+&,])", lowered):
         suffix = "fre"
         label = "法文"
-    elif any(token in lowered for token in ("spa", "spanish", "español", ".es.")):
+    elif re.search(r"(^|[\s._\-\[\]()/+&,])(?:spa|spanish|español|es)(?=$|[\s._\-\[\]()/+&,])", lowered):
         suffix = "spa"
         label = "西文"
-    elif any(token in lowered for token in ("ger", "deu", "german", "deutsch", ".de.")):
+    elif re.search(r"(^|[\s._\-\[\]()/+&,])(?:ger|deu|german|deutsch|de)(?=$|[\s._\-\[\]()/+&,])", lowered):
         suffix = "ger"
         label = "德文"
-    elif any(token in lowered for token in ("por", "portuguese", "português", ".pt.")):
+    elif re.search(r"(^|[\s._\-\[\]()/+&,])(?:por|portuguese|português|pt)(?=$|[\s._\-\[\]()/+&,])", lowered):
         suffix = "por"
         label = "葡文"
-    elif any(token in lowered for token in ("ita", "italian", "italiano", ".it.")):
+    elif re.search(r"(^|[\s._\-\[\]()/+&,])(?:ita|italian|italiano|it)(?=$|[\s._\-\[\]()/+&,])", lowered):
         suffix = "ita"
         label = "意文"
-    elif any(token in lowered for token in ("rus", "russian", ".ru.")):
+    elif re.search(r"(^|[\s._\-\[\]()/+&,])(?:rus|russian|ru)(?=$|[\s._\-\[\]()/+&,])", lowered):
         suffix = "rus"
         label = "俄文"
 
@@ -325,7 +341,7 @@ def target_has_chinese_subtitle(
         bool((item or {}).get("is_chinese"))
         or is_chinese_language_suffix_func((item or {}).get("language_suffix") or (item or {}).get("language"))
         for item in embedded_subtitles
-        if isinstance(item, dict)
+        if isinstance(item, dict) and item.get("usable", True)
     )
 
 
@@ -333,7 +349,7 @@ def auto_target_has_chinese_subtitle(
     entry: Dict[str, Any],
     target: Dict[str, Any],
     *,
-    subtitle_inventory: Any,
+    subtitle_inventory: Any = None,
     is_chinese_language_suffix_func: Callable[[Any], bool] = is_chinese_language_suffix,
     language_priority: Optional[List[str]] = None,
     strict: bool = False,
@@ -347,6 +363,8 @@ def auto_target_has_chinese_subtitle(
 
     if satisfied():
         return True
+    if subtitle_inventory is None or target.get("embedded_status") == "ready":
+        return False
     embedded_subtitles = subtitle_inventory.embedded_subtitle_tracks_for_target(entry)
     if embedded_subtitles:
         target["has_embedded_subtitle"] = True
@@ -479,13 +497,15 @@ def language_matches_preferences(suffix: Any, priority: Optional[List[str]]) -> 
     return bucket != "und" and bucket in normalize_auto_language_priority(priority)
 
 
-def required_auto_languages(priority: Optional[List[str]], *, strict: bool = False) -> Optional[List[str]]:
+def required_auto_languages(
+    priority: Optional[List[str]], *, strict: bool = False, allow_selected_fallback: bool = False
+) -> Optional[List[str]]:
     selected = normalize_auto_language_priority(priority)
     bilingual = [item for item in selected if item in LEGACY_BILINGUAL_BUCKETS]
-    # Selecting bilingual subtitles is a requirement even when monolingual fallbacks are selected.
-    if bilingual:
+    # Existing setups keep requiring a pair unless the user explicitly enables selected-language fallback.
+    if bilingual and not allow_selected_fallback:
         return bilingual
-    return selected if strict else None
+    return selected if strict or bilingual else None
 
 
 def online_result_language_bucket(item: Dict[str, Any]) -> str:
@@ -522,9 +542,9 @@ def auto_candidate_language_rank(item: Dict[str, Any], priority: Optional[List[s
 
 
 def auto_rank_candidates(
-    candidates: List[Dict[str, Any]], priority: Optional[List[str]], *, strict: bool
+    candidates: List[Dict[str, Any]], priority: Optional[List[str]], *, strict: bool, allow_selected_fallback: bool = False
 ) -> List[Dict[str, Any]]:
-    required = required_auto_languages(priority, strict=strict)
+    required = required_auto_languages(priority, strict=strict, allow_selected_fallback=allow_selected_fallback)
     if required == []:
         return []
     allowed = []
@@ -539,6 +559,7 @@ def target_has_preferred_subtitle(target: Dict[str, Any], language_priority: Opt
     subtitles = [*(target.get("subtitles") or []), *(target.get("embedded_subtitles") or [])]
     return any(
         isinstance(item, dict)
+        and item.get("usable", True)
         and language_matches_preferences(item.get("language_suffix") or item.get("language"), language_priority)
         for item in subtitles
     )

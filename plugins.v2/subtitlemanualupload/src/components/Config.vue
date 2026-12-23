@@ -1,6 +1,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import '../styles/theme.css'
+import MultiSelect from './MultiSelect.vue'
 import { onlineProviderItems, defaultOnlineProviderIds } from '../utils/onlineResult'
 
 const props = defineProps({
@@ -23,8 +24,12 @@ const localConfig = ref({
   online_providers: [...defaultOnlineProviderIds],
   online_use_proxy: false,
   traditional_to_simplified: false,
+  auto_default_subtitle: false,
   emby_refresh_after_subtitle_write: false,
   auto_search_on_transfer: false,
+  auto_transfer_retry_enabled: false,
+  auto_transfer_retry_interval_hours: 24,
+  auto_transfer_retry_max_attempts: 3,
   auto_skip_chinese_media_on_transfer: true,
   auto_transfer_subtitle_strategy: 'online_then_ai_source',
   trust_transfer_history_paths: false,
@@ -34,6 +39,7 @@ const localConfig = ref({
   auto_multi_subtitle_mode: 'best',
   auto_subtitle_language_priority: ['chi&eng', 'chi&jp', 'chi&kr', 'other_bilingual', 'chi', 'cht', 'eng'],
   auto_subtitle_language_strict: false,
+  auto_subtitle_language_fallback: false,
   auto_subtitle_format_priority: ['.ass', '.srt', '.ssa', '.vtt'],
   auto_ass_to_srt_for_ai: true,
   timeline_max_offset_seconds: 120,
@@ -226,8 +232,12 @@ function normalizeConfig(input) {
     online_use_proxy: Boolean(input?.online_use_proxy),
     online_proxy_migrated: true,
     traditional_to_simplified: Boolean(input?.traditional_to_simplified),
+    auto_default_subtitle: input?.auto_default_subtitle === true,
     emby_refresh_after_subtitle_write: Boolean(input?.emby_refresh_after_subtitle_write),
     auto_search_on_transfer: Boolean(input?.auto_search_on_transfer),
+    auto_transfer_retry_enabled: Boolean(input?.auto_transfer_retry_enabled),
+    auto_transfer_retry_interval_hours: Number(input?.auto_transfer_retry_interval_hours ?? 24),
+    auto_transfer_retry_max_attempts: Number(input?.auto_transfer_retry_max_attempts ?? 3),
     auto_skip_chinese_media_on_transfer: input?.auto_skip_chinese_media_on_transfer !== false,
     auto_transfer_subtitle_strategy: autoStrategy,
     trust_transfer_history_paths: Boolean(input?.trust_transfer_history_paths),
@@ -241,6 +251,7 @@ function normalizeConfig(input) {
       : 'best',
     auto_subtitle_language_priority: normalizeLanguages(input?.auto_subtitle_language_priority),
     auto_subtitle_language_strict: Boolean(input?.auto_subtitle_language_strict),
+    auto_subtitle_language_fallback: Boolean(input?.auto_subtitle_language_fallback),
     auto_subtitle_format_priority: normalizeList(
       input?.auto_subtitle_format_priority,
       autoFormatItems.map(item => item.value),
@@ -276,6 +287,13 @@ function saveConfig() {
     configError.value = '仅接受所选语言时，请至少选择一种语言。'
     return
   }
+  if (!Number.isInteger(normalized.auto_transfer_retry_interval_hours)
+      || normalized.auto_transfer_retry_interval_hours < 1 || normalized.auto_transfer_retry_interval_hours > 720
+      || !Number.isInteger(normalized.auto_transfer_retry_max_attempts)
+      || normalized.auto_transfer_retry_max_attempts < 1 || normalized.auto_transfer_retry_max_attempts > 10) {
+    configError.value = '重试间隔请输入 1–720 的整数，最多重试次数请输入 1–10 的整数。'
+    return
+  }
   if (normalized.opensubtitles_username.includes('@')) {
     configError.value = '请输入用户名而非邮箱！'
     return
@@ -299,13 +317,12 @@ onMounted(() => {
           href="https://github.com/ifsherlock/MoviePilot-Plugins/blob/main/docs/SubtitleManualUpload%E5%8A%9F%E8%83%BD%E4%BD%BF%E7%94%A8%E6%95%99%E5%AD%A6.md"
           target="_blank"
           rel="noopener noreferrer"
-          prepend-icon="mdi-book-open-page-variant"
+          icon="mdi-book-open-page-variant"
+          title="使用教程"
+          aria-label="使用教程"
           variant="text"
           color="primary"
-          class="me-2"
-        >
-          使用教程
-        </VBtn>
+        />
         <VBtn icon="mdi-content-save" variant="text" color="primary" :loading="props.saving" aria-label="保存配置" @click="saveConfig" />
         <VBtn icon="mdi-close" variant="text" :disabled="props.saving" aria-label="关闭配置" @click="emit('close')" />
       </VToolbar>
@@ -352,6 +369,13 @@ onMounted(() => {
               hide-details
             />
             <VSwitch
+              v-model="localConfig.auto_default_subtitle"
+              label="自动写入时标记为 Emby 默认字幕"
+              color="info"
+              hint="每个视频只标记首选字幕，如 片名.chi.default.srt。已有默认字幕时保留原选择，手动入库仍按自定义后缀。"
+              persistent-hint
+            />
+            <VSwitch
               v-model="localConfig.emby_refresh_after_subtitle_write"
               label="写入后扫描 Emby 外挂字幕"
               color="info"
@@ -363,6 +387,38 @@ onMounted(() => {
               label="入库后自动搜索匹配字幕"
               color="info"
               hide-details
+            />
+            <VSwitch
+              v-model="localConfig.auto_transfer_retry_enabled"
+              label="未成功时自动重试"
+              color="info"
+              hint="未找到字幕或下载失败时重试；中文资源和已有合适字幕不重试。"
+              persistent-hint
+            />
+            <VTextField
+              :mobile-layout="false"
+              v-if="localConfig.auto_transfer_retry_enabled"
+              v-model.number="localConfig.auto_transfer_retry_interval_hours"
+              label="重试间隔（小时）"
+              type="number"
+              min="1"
+              max="720"
+              variant="outlined"
+              density="comfortable"
+              hide-details
+            />
+            <VTextField
+              :mobile-layout="false"
+              v-if="localConfig.auto_transfer_retry_enabled"
+              v-model.number="localConfig.auto_transfer_retry_max_attempts"
+              label="最多重试次数"
+              type="number"
+              min="1"
+              max="10"
+              hint="不含首次处理"
+              persistent-hint
+              variant="outlined"
+              density="comfortable"
             />
             <VSwitch
               v-model="localConfig.auto_skip_chinese_media_on_transfer"
@@ -385,6 +441,7 @@ onMounted(() => {
               persistent-hint
             />
             <VTextarea
+              :mobile-layout="false"
               v-if="localConfig.manual_strm_enabled"
               v-model="localConfig.manual_strm_paths"
               label="额外 STRM 本地目录"
@@ -406,6 +463,7 @@ onMounted(() => {
               persistent-hint
             />
             <VSelect
+              :mobile-layout="false"
               v-model="localConfig.auto_transfer_subtitle_strategy"
               :items="autoStrategyItems"
               label="入库后字幕处理策略"
@@ -414,21 +472,21 @@ onMounted(() => {
               hide-details
             />
             <VSelect
+              :mobile-layout="false"
               v-model="localConfig.auto_multi_subtitle_mode"
               :items="autoMultiSubtitleModes"
               label="自动多字幕处理"
+              :hint="localConfig.auto_multi_subtitle_mode === 'chinese_all' ? '每种中文/双语语言保留一种优选格式；繁转简后合并重复版本；开启单语保底后还可跨包补齐所选语言。' : ''"
+              :persistent-hint="localConfig.auto_multi_subtitle_mode === 'chinese_all'"
               variant="outlined"
               density="comfortable"
-              hide-details
             />
-            <VSelect
+            <MultiSelect
               v-model="localConfig.auto_subtitle_language_priority"
               :items="autoLanguageItems"
               label="语言优先级"
               variant="outlined"
               density="comfortable"
-              multiple
-              chips
               hint="选了双语，已有字幕须满足所选双语之一，否则补充搜索；多选按顺序优先，找不到时不回退单语或 AI。"
               persistent-hint
             />
@@ -480,17 +538,22 @@ onMounted(() => {
               v-model="localConfig.auto_subtitle_language_strict"
               label="仅接受所选语言"
               color="info"
-              hint="未选择双语时，开启此项才限制为所选语言；无匹配不回退或提交 AI 翻译。双语要求始终生效。"
+              hint="未选择双语时，开启此项才限制为所选语言；无匹配不回退或提交 AI 翻译。双语默认必需，单语保底须单独开启。"
               persistent-hint
             />
-            <VSelect
+            <VSwitch
+              v-model="localConfig.auto_subtitle_language_fallback"
+              label="允许所选单语保底"
+              color="info"
+              hint="默认关闭。须同时勾选双语和单语；开启后按所选顺序比较候选包，双语缺失时允许所选单语保底，严格模式也适用。"
+              persistent-hint
+            />
+            <MultiSelect
               v-model="localConfig.auto_subtitle_format_priority"
               :items="autoFormatItems"
               label="格式优先级"
               variant="outlined"
               density="comfortable"
-              multiple
-              chips
               hint="默认：ASS、SRT、SSA、VTT"
               persistent-hint
             />
@@ -513,17 +576,16 @@ onMounted(() => {
 
           <div class="online-source-settings">
             <div class="config-grid two-column online-source-general">
-              <VSelect
+              <MultiSelect
                 v-model="localConfig.online_providers"
                 :items="onlineProviderItems"
                 label="启用字幕源"
                 variant="outlined"
                 density="comfortable"
-                multiple
-                chips
                 hide-details
               />
               <VSelect
+                :mobile-layout="false"
                 v-model="localConfig.online_use_proxy"
                 :items="[
                   { title: '不使用系统代理', value: false },
@@ -545,6 +607,7 @@ onMounted(() => {
               <div class="provider-body">
                 <div class="config-grid">
                   <VTextField
+                    :mobile-layout="false"
                     v-model="localConfig.subhd_url"
                     label="SubHD 站点地址"
                     placeholder="https://subhd.tv"
@@ -580,6 +643,7 @@ onMounted(() => {
               <div class="provider-body">
                 <div class="config-grid">
                   <VTextField
+                    :mobile-layout="false"
                     v-model="localConfig.subdl_api_key"
                     label="SubDL API Key"
                     placeholder="粘贴从 SubDL 账户获取的密钥"
@@ -604,6 +668,7 @@ onMounted(() => {
               <div class="provider-body">
                 <div class="config-grid">
                   <VTextField
+                    :mobile-layout="false"
                     v-model="localConfig.assrt_api_key"
                     label="射手网(伪) API Key"
                     placeholder="未填写时默认不启用伪射手自动搜索"
@@ -616,6 +681,7 @@ onMounted(() => {
                 </div>
                 <div class="config-grid two-column">
                   <VTextField
+                    :mobile-layout="false"
                     v-model="localConfig.assrt_api_url"
                     label="射手网(伪) API 地址"
                     placeholder="https://api.assrt.net"
@@ -624,6 +690,7 @@ onMounted(() => {
                     hide-details
                   />
                   <VTextField
+                    :mobile-layout="false"
                     v-model="localConfig.assrt_url"
                     label="射手网(伪) 手动搜索地址"
                     placeholder="https://2.assrt.net"
@@ -642,6 +709,7 @@ onMounted(() => {
               <div class="provider-body">
                 <div class="config-grid">
                   <VTextField
+                    :mobile-layout="false"
                     v-model="localConfig.opensubtitles_api_key"
                     label="OpenSubtitles API Key"
                     placeholder="用于搜索多语言字幕"
@@ -654,6 +722,7 @@ onMounted(() => {
                 </div>
                 <div class="config-grid two-column">
                   <VTextField
+                    :mobile-layout="false"
                     v-model="localConfig.opensubtitles_username"
                     label="OpenSubtitles 用户名（可选）"
                     placeholder="下载时用于后台登录换取 token"
@@ -665,6 +734,7 @@ onMounted(() => {
                     :error-messages="localConfig.opensubtitles_username.includes('@') ? '请输入用户名而非邮箱！' : ''"
                   />
                   <VTextField
+                    :mobile-layout="false"
                     v-model="localConfig.opensubtitles_password"
                     label="OpenSubtitles 密码（可选）"
                     placeholder="下载时用于后台登录换取 token"
@@ -677,6 +747,7 @@ onMounted(() => {
                 </div>
                 <div class="config-grid two-column">
                   <VTextField
+                    :mobile-layout="false"
                     v-model="localConfig.opensubtitles_api_url"
                     label="OpenSubtitles API 地址"
                     placeholder="https://api.opensubtitles.com/api/v1"
@@ -685,6 +756,7 @@ onMounted(() => {
                     hide-details
                   />
                   <VTextField
+                    :mobile-layout="false"
                     v-model="localConfig.opensubtitles_url"
                     label="OpenSubtitles 手动搜索地址"
                     placeholder="https://www.opensubtitles.com"
@@ -709,6 +781,7 @@ onMounted(() => {
 
           <div class="config-grid two-column">
             <VTextField
+              :mobile-layout="false"
               v-model.number="localConfig.timeline_max_offset_seconds"
               label="智能调轴最大偏移秒数"
               type="number"
@@ -721,6 +794,7 @@ onMounted(() => {
               density="comfortable"
             />
             <VTextField
+              :mobile-layout="false"
               v-model.number="localConfig.timeline_min_offset_seconds"
               label="最小应用阈值"
               type="number"
@@ -733,6 +807,7 @@ onMounted(() => {
               density="comfortable"
             />
             <VSelect
+              :mobile-layout="false"
               v-model="localConfig.timeline_vad_mode"
               :items="timelineVadItems"
               label="音频 VAD 模式"
@@ -760,6 +835,7 @@ onMounted(() => {
 
           <div class="config-grid">
             <VSelect
+              :mobile-layout="false"
               v-model="localConfig.rar_dependency_mode"
               :items="rarDependencyModes"
               label="压缩包解压器处理方式"
@@ -768,6 +844,7 @@ onMounted(() => {
               hide-details
             />
             <VTextField
+              :mobile-layout="false"
               v-model="localConfig.rar_tool_path"
               label="容器内映射路径"
               placeholder="/usr/bin/unar"
@@ -1063,10 +1140,6 @@ onMounted(() => {
   white-space: nowrap;
 }
 
-.config-switch-line {
-  min-height: 48px;
-}
-
 .dialog-title {
   display: flex;
   align-items: center;
@@ -1074,8 +1147,23 @@ onMounted(() => {
 }
 
 @media (max-width: 760px) {
+  .config-toolbar-sticky button,
+  .config-toolbar-sticky a {
+    width: 40px;
+    height: 40px;
+  }
+
   .config-grid.two-column {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .config-shell {
+    padding: 10px;
+    overflow-wrap: anywhere;
+  }
+
+  .config-grid > * {
+    min-width: 0;
   }
 
   .config-section {

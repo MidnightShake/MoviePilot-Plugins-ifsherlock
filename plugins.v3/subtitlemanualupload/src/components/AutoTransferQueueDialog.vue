@@ -1,4 +1,6 @@
 <script setup>
+import FileLabel from './FileLabel.vue'
+
 defineProps({
   modelValue: { type: Boolean, default: false },
   mobile: { type: Boolean, default: false },
@@ -38,7 +40,7 @@ defineEmits([
         </div>
         <div class="online-title-actions">
           <VBtn
-            v-if="autoQueueTasks.some(task => !['pending', 'in_progress'].includes(task.status))"
+            v-if="autoQueueTasks.some(task => !['pending', 'in_progress', 'retry_wait'].includes(task.status))"
             variant="text"
             color="error"
             prepend-icon="mdi-delete-sweep-outline"
@@ -49,17 +51,20 @@ defineEmits([
           </VBtn>
           <VBtn
             variant="tonal"
-            prepend-icon="mdi-refresh"
+            icon="mdi-refresh"
+            aria-label="刷新队列"
+            title="刷新队列"
             :disabled="autoQueueMutating"
             @click="$emit('load-auto-transfer-queue')"
-          >
-            刷新
-          </VBtn>
-          <VBtn icon="mdi-close" variant="text" @click="$emit('update:modelValue', false)" />
+          />
+          <VBtn icon="mdi-close" aria-label="关闭队列" variant="text" @click="$emit('update:modelValue', false)" />
         </div>
       </VCardTitle>
       <VDivider />
       <VCardText>
+        <VAlert v-if="autoTransferQueue.summary?.persistence_error" type="error" variant="tonal">
+          {{ autoTransferQueue.summary.persistence_error }}
+        </VAlert>
         <div class="auto-queue-rates">
           <span
             v-for="(rate, provider) in autoTransferQueue.rate_limits || {}"
@@ -76,13 +81,14 @@ defineEmits([
             :class="`auto-queue-${task.status}`"
           >
             <div class="auto-queue-copy">
-              <strong :title="task.target_label || task.title || task.id">{{ task.target_label || task.title || task.id }}</strong>
+              <strong><FileLabel :text="task.target_label || task.title || task.id" /></strong>
               <VTooltip location="top" max-width="520" :text="task.message || task.status">
                 <template #activator="{ props: tooltipProps }">
                   <span v-bind="tooltipProps" class="auto-queue-message">{{ task.message || task.status }}</span>
                 </template>
               </VTooltip>
               <small v-if="task.next_run_at">下次 {{ task.next_run_at }}</small>
+              <small v-if="task.auto_retry_count || task.status === 'retry_wait'">已自动重试 {{ task.auto_retry_count || 0 }} 次</small>
             </div>
             <div v-if="task.can_retry" class="auto-queue-actions">
               <VBtn
@@ -175,14 +181,9 @@ defineEmits([
 
 .auto-queue-copy {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   gap: 4px;
-}
-
-.auto-queue-copy strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .auto-queue-row span,
@@ -211,6 +212,7 @@ defineEmits([
   border: 1px solid rgba(var(--v-theme-error), 0.30);
 }
 
+.auto-queue-retry_wait,
 .auto-queue-in_progress,
 .auto-queue-pending {
   border: 1px solid rgba(var(--v-theme-warning), 0.30);
@@ -233,9 +235,14 @@ defineEmits([
 @media (max-width: 720px) {
   .dialog-title {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .online-title-actions {
+    flex-wrap: wrap;
+    gap: 6px;
     width: 100%;
     justify-content: flex-end;
   }

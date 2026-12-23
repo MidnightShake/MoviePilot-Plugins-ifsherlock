@@ -22,18 +22,6 @@ def event_plugin(request, monkeypatch, tmp_path):
     return module, plugin
 
 
-@pytest.fixture
-def v3_event_plugin(monkeypatch, tmp_path):
-    """监控路径白名单只在 V3 实现中生效，单独加载 V3 插件模块。"""
-    module = load_plugin_module(monkeypatch, "v3")
-    plugin = make_plugin(module)
-    plugin.get_data_path = lambda: tmp_path
-    plugin._listen_transfer_event = True
-    plugin._generation_mode = module.GenerationMode.MONITOR.value
-    plugin._subtitlemanualupload_auto_transfer_enabled = lambda: False
-    return module, plugin
-
-
 def transfer_event(paths, *, as_dict=True, object_data=False):
     transfer = {"file_list_new": paths} if as_dict else types.SimpleNamespace(file_list_new=paths)
     data = types.SimpleNamespace(transferinfo=transfer) if object_data else {"transferinfo": transfer}
@@ -152,8 +140,8 @@ def _touch(path):
     return str(path)
 
 
-def test_event_outside_monitor_whitelist_is_ignored(v3_event_plugin, tmp_path):
-    _, plugin = v3_event_plugin
+def test_event_outside_monitor_whitelist_is_ignored(event_plugin, tmp_path):
+    _, plugin = event_plugin
     allowed = tmp_path / "电视剧"
     other = tmp_path / "动漫"
     inside = _touch(allowed / "灵境行者 (2026)" / "Season 1" / "S01E14.mkv")
@@ -166,8 +154,8 @@ def test_event_outside_monitor_whitelist_is_ignored(v3_event_plugin, tmp_path):
     assert plugin._task_queue.qsize() == 1
 
 
-def test_whitelist_compares_path_components_not_string_prefix(v3_event_plugin, tmp_path):
-    _, plugin = v3_event_plugin
+def test_whitelist_compares_path_components_not_string_prefix(event_plugin, tmp_path):
+    _, plugin = event_plugin
     allowed = tmp_path / "电视剧"
     sibling = tmp_path / "电视剧2"
     sibling_file = _touch(sibling / "episode.mkv")
@@ -179,8 +167,8 @@ def test_whitelist_compares_path_components_not_string_prefix(v3_event_plugin, t
     assert plugin._task_queue.qsize() == 0
 
 
-def test_whitelist_accepts_multiple_roots_and_normalizes_config(v3_event_plugin, tmp_path):
-    _, plugin = v3_event_plugin
+def test_whitelist_accepts_multiple_roots_and_normalizes_config(event_plugin, tmp_path):
+    _, plugin = event_plugin
     movies = tmp_path / "电影"
     tv = tmp_path / "电视剧"
     movie_file = _touch(movies / "movie.mkv")
@@ -192,8 +180,8 @@ def test_whitelist_accepts_multiple_roots_and_normalizes_config(v3_event_plugin,
     assert sorted(task.video_file for task in plugin._tasks.values()) == sorted([movie_file, tv_file])
 
 
-def test_empty_whitelist_keeps_event_behavior_unrestricted(v3_event_plugin, tmp_path):
-    _, plugin = v3_event_plugin
+def test_empty_whitelist_keeps_event_behavior_unrestricted(event_plugin, tmp_path):
+    _, plugin = event_plugin
     outside = _touch(tmp_path / "动漫" / "episode.mkv")
     plugin._monitor_paths = []
 
@@ -202,47 +190,51 @@ def test_empty_whitelist_keeps_event_behavior_unrestricted(v3_event_plugin, tmp_
     assert [task.video_file for task in plugin._tasks.values()] == [outside]
 
 
-def test_whitelist_rejects_dotdot_escape(v3_event_plugin, tmp_path):
-    _, plugin = v3_event_plugin
+def test_whitelist_rejects_dotdot_escape(event_plugin, tmp_path):
+    _, plugin = event_plugin
     allowed = tmp_path / "电视剧"
     other = tmp_path / "动漫"
-    escaped = _touch(other / "episode.mkv")
+    allowed.mkdir()
+    _touch(other / "episode.mkv")
     plugin._monitor_paths = [str(allowed)]
 
     plugin.listen_transfer_complete(transfer_event([str(allowed / ".." / "动漫" / "episode.mkv")]))
 
     assert plugin._tasks == {}
-    assert os.path.isfile(escaped)
 
 
 @pytest.mark.skipif(not hasattr(os, "symlink"), reason="平台不支持符号链接")
-def test_whitelist_matches_symlinked_monitor_root(v3_event_plugin, tmp_path):
-    _, plugin = v3_event_plugin
+def test_whitelist_matches_symlinked_monitor_root(event_plugin, tmp_path):
+    _, plugin = event_plugin
     real_root = tmp_path / "real" / "电视剧"
     link_root = tmp_path / "links" / "电视剧"
     real_file = _touch(real_root / "episode.mkv")
-    try:
-        link_root.parent.mkdir(parents=True, exist_ok=True)
+    link_root.parent.mkdir(parents=True, exist_ok=True)
+    if os.name == "nt":
+        # Windows 普通账户可创建目录联接，无需符号链接特权。
+        import _winapi
+        _winapi.CreateJunction(str(real_root), str(link_root))
+    else:
         link_root.symlink_to(real_root, target_is_directory=True)
-    except (OSError, NotImplementedError):
-        pytest.skip("当前环境无法创建目录符号链接")
     plugin._monitor_paths = [str(link_root)]
 
     plugin.listen_transfer_complete(transfer_event([real_file]))
 
     assert [task.video_file for task in plugin._tasks.values()] == [real_file]
+    plugin._monitor_paths = [str(link_root.parent)]
+    linked_file = link_root / "other.mkv"
+    linked_file.touch()
+    plugin.listen_transfer_complete(transfer_event([str(linked_file)]))
+    assert [task.video_file for task in plugin._tasks.values()] == [real_file]
 
 
-def test_path_matches_monitor_paths_helper(v3_event_plugin, tmp_path):
-    module, _ = v3_event_plugin
-    monitor_module = sys.modules[f"{module.__name__}.monitoring.monitor_service"]
-    matches = monitor_module.path_matches_monitor_paths
-    root = tmp_path / "电视剧"
-    file_inside = _touch(root / "episode.mkv")
-
-    assert matches(file_inside, None) is True
-    assert matches(file_inside, []) is True
-    assert matches(file_inside, [str(root)]) is True
-    assert matches(file_inside, [str(root), str(tmp_path / "电影")]) is True
-    assert matches(file_inside, [str(tmp_path / "电影")]) is False
-    assert matches("", [str(root)]) is False
+def test_relative_monitor_root_does_not_restrict_manual_tasks(event_plugin, monkeypatch, tmp_path):
+    _, plugin = event_plugin
+    monkeypatch.chdir(tmp_path)
+    inside = _touch(tmp_path / "tv" / "episode.mkv")
+    outside = _touch(tmp_path / "film" / "movie.mkv")
+    plugin._monitor_paths = ["./tv"]
+    plugin.listen_transfer_complete(transfer_event([inside, outside]))
+    assert [task.video_file for task in plugin._tasks.values()] == [inside]
+    plugin._get_monitor_service().run_at_once([outside])
+    assert {task.video_file for task in plugin._tasks.values()} == {inside, outside}

@@ -42,8 +42,12 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "rar_dependency_mode": "none",
     "rar_tool_path": DEFAULT_RAR_TOOL_PATH,
     "traditional_to_simplified": False,
+    "auto_default_subtitle": False,
     "emby_refresh_after_subtitle_write": False,
     "auto_search_on_transfer": False,
+    "auto_transfer_retry_enabled": False,
+    "auto_transfer_retry_interval_hours": 24,
+    "auto_transfer_retry_max_attempts": 3,
     "auto_skip_chinese_media_on_transfer": True,
     "auto_transfer_subtitle_strategy": "online_then_ai_source",
     "trust_transfer_history_paths": False,
@@ -53,6 +57,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "auto_multi_subtitle_mode": "best",
     "auto_subtitle_language_priority": list(DEFAULT_AUTO_LANGUAGE_PRIORITY),
     "auto_subtitle_language_strict": False,
+    "auto_subtitle_language_fallback": False,
     "auto_subtitle_format_priority": list(DEFAULT_AUTO_FORMAT_PRIORITY),
     "auto_ass_to_srt_for_ai": True,
     "timeline_max_offset_seconds": 120,
@@ -63,6 +68,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "online_engine": DEFAULT_ENGINE,
     "online_use_proxy": False,
     "subhd_url": DEFAULT_PROVIDER_ROOTS["subhd"],
+    "subhd_auto_renew_notification": False,
     "subtitlecat_include_translations": False,
     "subdl_api_key": "",
     "assrt_url": DEFAULT_PROVIDER_ROOTS["assrt"],
@@ -238,6 +244,7 @@ def normalize_plugin_config(
         "online_engine": normalize_online_engine(raw_config.get("online_engine")),
         "online_use_proxy": False if legacy_proxy_default else bool(raw_config.get("online_use_proxy", False)),
         "online_site_urls": normalize_online_site_urls(raw_config),
+        "subhd_auto_renew_notification": raw_config.get("subhd_auto_renew_notification") is True,
         "subdl_api_key": normalize_text(raw_config.get("subdl_api_key")),
         "subtitlecat_include_translations": bool(raw_config.get("subtitlecat_include_translations", False)),
         "assrt_api_key": assrt_api_key,
@@ -251,8 +258,12 @@ def normalize_plugin_config(
         "opensubtitles_password": normalize_text(raw_config.get("opensubtitles_password")),
         "ai_link_enabled": bool(raw_config.get("ai_link_enabled", True)),
         "traditional_to_simplified": bool(raw_config.get("traditional_to_simplified", False)),
+        "auto_default_subtitle": raw_config.get("auto_default_subtitle") is True,
         "emby_refresh_after_subtitle_write": bool(raw_config.get("emby_refresh_after_subtitle_write", False)),
         "auto_search_on_transfer": bool(raw_config.get("auto_search_on_transfer", False)),
+        "auto_transfer_retry_enabled": bool(raw_config.get("auto_transfer_retry_enabled", False)),
+        "auto_transfer_retry_interval_hours": normalize_retry_integer(raw_config, "auto_transfer_retry_interval_hours", 24, 720),
+        "auto_transfer_retry_max_attempts": normalize_retry_integer(raw_config, "auto_transfer_retry_max_attempts", 3, 10),
         "auto_skip_chinese_media_on_transfer": bool(raw_config.get("auto_skip_chinese_media_on_transfer", True)),
         "auto_transfer_subtitle_strategy": normalize_auto_transfer_subtitle_strategy(
             raw_config.get("auto_transfer_subtitle_strategy")
@@ -264,6 +275,7 @@ def normalize_plugin_config(
         "auto_multi_subtitle_mode": normalize_auto_multi_subtitle_mode(raw_config.get("auto_multi_subtitle_mode")),
         "auto_subtitle_language_priority": language_priority,
         "auto_subtitle_language_strict": language_strict,
+        "auto_subtitle_language_fallback": bool(raw_config.get("auto_subtitle_language_fallback", False)),
         "auto_subtitle_format_priority": normalize_auto_format_priority(
             raw_config.get("auto_subtitle_format_priority"),
             subtitle_exts or DEFAULT_AUTO_FORMAT_PRIORITY,
@@ -275,6 +287,17 @@ def normalize_plugin_config(
         "timeline_vad_mode": normalize_timeline_vad_mode(raw_config.get("timeline_vad_mode")),
         "timeline_allow_risky_offset": bool(raw_config.get("timeline_allow_risky_offset", False)),
     }
+
+
+def normalize_retry_integer(config: Dict[str, Any], field: str, default: int, maximum: int) -> int:
+    value = config.get(field, default)
+    try:
+        number = int(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(f"{field} 必须为 1 到 {maximum} 的整数") from exc
+    if isinstance(value, bool) or str(value).strip() != str(number) or not 1 <= number <= maximum:
+        raise ValueError(f"{field} 必须为 1 到 {maximum} 的整数")
+    return number
 
 
 def normalize_manual_strm_paths(value: Any) -> List[str]:
@@ -344,8 +367,24 @@ def build_config_form(
                     _col("VSwitch", {"model": "enabled", "label": "启用插件"}, md=3),
                     _col("VSwitch", {"model": "show_sidebar_nav", "label": "显示侧边栏入口"}, md=3),
                     _col("VSwitch", {"model": "traditional_to_simplified", "label": "写入前繁体转简体"}, md=3),
+                    _col(
+                        "VSwitch",
+                        {
+                            "model": "auto_default_subtitle",
+                            "label": "自动写入时标记为 Emby 默认字幕",
+                            "hint": "每个视频只标记首选字幕，如 片名.chi.default.srt。已有默认字幕时保留原选择，手动入库仍按自定义后缀。",
+                            "persistentHint": True,
+                        },
+                        md=6,
+                    ),
                     _col("VSwitch", {"model": "emby_refresh_after_subtitle_write", "label": "写入后扫描 Emby 外挂字幕"}, md=3),
                     _col("VSwitch", {"model": "auto_search_on_transfer", "label": "入库后自动搜索匹配字幕"}, md=3),
+                ),
+                _row(
+                    _col("VSwitch", {"model": "auto_transfer_retry_enabled", "label": "未成功时自动重试"}, md=4),
+                    _col("VTextField", {"model": "auto_transfer_retry_interval_hours", "label": "重试间隔（小时）", "type": "number", "min": 1, "max": 720}, md=4),
+                    _col("VTextField", {"model": "auto_transfer_retry_max_attempts", "label": "最多重试次数", "type": "number", "min": 1, "max": 10,
+                                       "hint": "不含首次处理；中文资源和已有合适字幕不重试。", "persistentHint": True}, md=4),
                 ),
                 _row(
                     _col(
@@ -466,7 +505,7 @@ def build_config_form(
                             "model": "auto_subtitle_language_priority",
                             "label": "语言优先级",
                             "placeholder": "chi&eng,chi&jp,chi&kr,chi,cht,eng",
-                            "hint": "选了双语，已有字幕须满足所选双语之一，否则补充搜索；多选按顺序优先，找不到时不回退单语或 AI。",
+                            "hint": "选了双语，已有字幕须满足所选双语之一，否则补充搜索；多选按顺序优先；单语保底须单独开启，不回退到 AI。",
                             "persistentHint": True,
                         },
                         md=4,
@@ -476,7 +515,17 @@ def build_config_form(
                         {
                             "model": "auto_subtitle_language_strict",
                             "label": "仅接受所选语言",
-                            "hint": "未选择双语时，开启此项才限制为所选语言；无匹配不回退或提交 AI 翻译。双语要求始终生效。",
+                            "hint": "未选择双语时，开启此项才限制为所选语言；无匹配不回退或提交 AI 翻译。双语默认必需，单语保底须单独开启。",
+                            "persistentHint": True,
+                        },
+                        md=4,
+                    ),
+                    _col(
+                        "VSwitch",
+                        {
+                            "model": "auto_subtitle_language_fallback",
+                            "label": "允许所选单语保底",
+                            "hint": "默认关闭。须同时勾选双语和单语；开启后按所选顺序比较候选包，双语缺失时允许所选单语保底，严格模式也适用。",
                             "persistentHint": True,
                         },
                         md=4,
@@ -527,6 +576,7 @@ def build_config_form(
                         md=6,
                     ),
                     _col("VTextField", {"model": "subdl_api_key", "label": "SubDL API Key", "type": "password", "placeholder": "填写后在自动字幕源中选择 SubDL"}, md=6),
+                    _col("VSwitch", {"model": "subhd_auto_renew_notification", "label": "自动发送 SubHD 续期提醒"}, md=6),
                     _col("VSwitch", {"model": "subtitlecat_include_translations", "label": "接受 SubtitleCat 已有中文站点翻译（默认关闭）"}, md=6),
                     _col(
                         "VTextField",
