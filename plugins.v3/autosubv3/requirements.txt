@@ -8,3 +8,6 @@ openai>=2.0.0
 httpx>=0.27.0
 cacheout>=0.14.0
 watchdog>=4.0.0
+ass-hanvert>=0.2.0
+light-ass>=0.1.0
+opencc>=1.1.0

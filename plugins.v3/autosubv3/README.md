@@ -2,6 +2,10 @@
 
 MoviePilot V3 专用插件，用于从视频音轨、内嵌字幕或外挂字幕中生成字幕，并可调用大模型翻译为中文。V2 版本保留在 `plugins.v2/autosubv3`。
 
+## v4.0.10 更新
+
+修复 V3 依赖清单遗漏：插件目录存在 `pyproject.toml` 时 MoviePilot 只读取其中的 `[project].dependencies`，不再读取 `requirements.txt`。此前 `pyproject.toml` 只声明了繁转简相关的三个依赖，导致 `iso639`、`srt`、`faster-whisper`、`av`、`cacheout` 等缺失，安装后加载插件报 `No module named 'iso639'`。现已补全全部运行依赖，并同步 `requirements.txt`。
+
 ## v4.0.9 更新
 
 合并上游 v4.0.5：优化手机端配置页与任务页布局和操作提示，补充 `PyAV<19` 依赖限制（修复 faster-whisper 解码兼容性）；保留本分支的繁转简开关与任务状态修复，独立入库事件白名单改用上游 `transfer_video_paths` 统一实现。
@@ -168,6 +172,7 @@ A: 降低 batch_size（建议 10-20），检查模型能力
 
 ## 版本历史
 
+- v4.0.10: 补全 V3 `pyproject.toml` 运行依赖（iso639/srt/faster-whisper/av/cacheout 等），修复 `No module named 'iso639'`
 - v4.0.9: 合并上游 v4.0.5（手机布局优化、PyAV<19 限制、白名单统一实现），保留本分支繁转简与任务状态修复
 - v4.0.6: 配置页补齐「独立繁体转简体（关闭 AI 翻译）」开关与互斥逻辑；提升版本号避免旧 `remoteEntry.js` 长期缓存导致组件加载错误
 - v3.5.60: 联动外挂字幕入队前校验视频季集号，拒绝把其他集字幕提交 AI 翻译

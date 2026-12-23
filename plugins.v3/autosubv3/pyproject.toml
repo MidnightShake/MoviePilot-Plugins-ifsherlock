@@ -3,6 +3,15 @@ name = "moviepilot-plugin-AutoSubv3"
 dynamic = ["version"]
 requires-python = ">=3.14"
 dependencies = [
+    "iso639~=0.1.4",
+    "srt~=3.5.3",
+    "python-dotenv>=1.0.1",
+    "faster-whisper>=1.2.0",
+    "av>=11,<19",
+    "openai>=2.0.0",
+    "httpx>=0.27.0",
+    "cacheout>=0.14.0",
+    "watchdog>=4.0.0",
     "ass-hanvert>=0.2.0",
     "light-ass>=0.1.0",
     "opencc>=1.1.0",
